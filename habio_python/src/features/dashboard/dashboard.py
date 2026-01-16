@@ -9,6 +9,9 @@ def DashboardScreen(page: ft.Page):
     rooms_column = ft.Column(spacing=10, scroll=ft.ScrollMode.AUTO)
     user_stats = ft.Text("Loading...", color=ft.Colors.BLACK)
 
+    profile_button = ft.TextButton("Profile", on_click=lambda _: page.go("/profile"))
+    credits_button = ft.TextButton("HabiPoints", on_click=lambda _: page.go("/credits"))
+
     def load_data():
         user = AuthController.get_current_user()
         if not user:
@@ -19,9 +22,10 @@ def DashboardScreen(page: ft.Page):
         try:
             from src.features.auth.auth_repository import me as api_me
             user_data = api_me()
-            user_stats.value = f"Level: {user_data.get('level', user.level)} | XP: {user_data.get('xp', user.xp)} | Coins: {user_data.get('coins', user.coins)}"
+            user_stats.value = f"Level: {user_data.get('level', user.level)} | XP: {user_data.get('xp', user.xp)} | HabiPoints: {user_data.get('coins', user.coins)}"
         except Exception:
-            user_stats.value = f"Level: {user.level} | XP: {user.xp} | Coins: {user.coins}"
+            user_stats.value = f"Level: {user.level} | XP: {user.xp} | HabiPoints: {user.coins}"
+        profile_button.text = getattr(user, "username", "Profile")
 
         # Try load rooms from API, fallback to local DB
         try:
@@ -101,11 +105,30 @@ def DashboardScreen(page: ft.Page):
         return ft.Text(getattr(user, 'pet_name', 'Pet'))
 
     header = card_container(
-        ft.Row([
-            ft.Row([pet_image_control(AuthController.get_current_user()), ft.Column([ft.Text("Habio", size=22, weight='bold', color=ft.Colors.BLUE_900), ft.Text("Your habit world", size=11, color=ft.Colors.GREY_700)])]),
-            ft.Column([user_stats], horizontal_alignment=ft.CrossAxisAlignment.END)
-        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-        padding=16
+        ft.Row(
+            [
+                ft.Row(
+                    [
+                        pet_image_control(AuthController.get_current_user()),
+                        ft.Column(
+                            [
+                                ft.Text("Habio", size=22, weight="bold", color=ft.Colors.BLUE_900),
+                                ft.Text("Your habit world", size=11, color=ft.Colors.TEAL_700),
+                            ]
+                        ),
+                    ]
+                ),
+                ft.Column(
+                    [
+                        user_stats,
+                        profile_button,
+                    ],
+                    horizontal_alignment=ft.CrossAxisAlignment.END,
+                ),
+            ],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        ),
+        padding=16,
     )
 
     from src.core.theme import press_effect
@@ -121,6 +144,10 @@ def DashboardScreen(page: ft.Page):
         content=ft.Column(
             controls=[
                 header,
+                ft.Row(
+                    [credits_button],
+                    alignment=ft.MainAxisAlignment.END,
+                ),
                 ft.Container(height=10),
                 actions_row,
                 ft.Container(height=20),

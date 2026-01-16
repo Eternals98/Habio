@@ -22,6 +22,9 @@ def _maybe_image_control(path_or_emoji):
 def StoreScreen(page: ft.Page):
     shop_items = ft.Column(scroll=ft.ScrollMode.AUTO)
 
+    def buy_credits(e):
+        page.go("/credits")
+
     def load_shop_items():
         # Try server first
         try:
@@ -110,7 +113,7 @@ def StoreScreen(page: ft.Page):
 
     load_shop_items()
     user = AuthController.get_current_user()
-    coins_text_ctrl = ft.Row([ft.Text('Coins:', weight='bold'), ft.Text(f"{user.coins if user else 0}")])
+    coins_text_ctrl = ft.Row([ft.Text('HabiPoints:', weight='bold'), ft.Text(f"{user.coins if user else 0}")])
 
     def refresh_coins():
         u = AuthController.get_current_user()
@@ -119,10 +122,23 @@ def StoreScreen(page: ft.Page):
 
     return ft.Container(
         content=ft.Column([
-            section_title('Shop'),
-            coins_text_ctrl,
+            ft.Row(
+                [
+                    section_title('Shop'),
+                    ft.TextButton("Back to Dashboard", on_click=lambda _: page.go("/dashboard")),
+                ],
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            ),
+            ft.Row(
+                [
+                    coins_text_ctrl,
+                    ft.ElevatedButton("Buy HabiPoints", on_click=buy_credits),
+                    ft.TextButton("Refresh Catalog", on_click=lambda _: load_shop_items()),
+                ],
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            ),
             ft.Divider(),
-            shop_items
+            shop_items,
         ]),
         padding=20,
         expand=True

@@ -27,7 +27,7 @@ def RegisterScreen(page: ft.Page):
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 ft.Text("Create Account", size=32, weight="bold"),
-                ft.Text("Join Habio today", size=16, color=ft.Colors.GREY),
+                ft.Text("Join Habio today", size=16, color=ft.Colors.TEAL_700),
                 ft.Container(height=20),
                 username_field,
                 email_field,

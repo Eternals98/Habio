@@ -87,7 +87,13 @@ def InventoryScreen(page: ft.Page):
     load_inventory()
     return ft.Container(
         content=ft.Column([
-            section_title("My Inventory"),
+            ft.Row(
+                [
+                    section_title("My Inventory"),
+                    ft.TextButton("Back to Dashboard", on_click=lambda _: page.go("/dashboard")),
+                ],
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            ),
             ft.Container(height=10),
             items_column
         ]),

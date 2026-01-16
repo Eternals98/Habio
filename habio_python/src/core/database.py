@@ -25,9 +25,44 @@ def initialize_database():
     db.connect(reuse_if_open=True)
     db.create_tables([User, Friend, Habit, ShopItem, InventoryItem, Gift, Room])
 
-    # Seed some shop items if empty
-    if ShopItem.select().count() == 0:
-        ShopItem.create(name="Apple", description="A healthy snack", icon_path="🍎", price=10, category="food", value=20)
-        ShopItem.create(name="Teddy Bear", description="A cute accessory", icon_path="🧸", price=50, category="accessory", value=0)
-        ShopItem.create(name="Pizza", description="Delicious food", icon_path="🍕", price=25, category="food", value=30)
-
+    # Ensure baseline shop items exist
+    ShopItem.get_or_create(
+        name="Ducky Plush",
+        defaults=dict(
+            description="Soft and cheerful",
+            icon_path="pets/ducky_full.png",
+            price=120,
+            category="pet",
+            value=0,
+        ),
+    )
+    ShopItem.get_or_create(
+        name="Penguin Plush",
+        defaults=dict(
+            description="Cool and cozy",
+            icon_path="pets/penguin_full.png",
+            price=120,
+            category="pet",
+            value=0,
+        ),
+    )
+    ShopItem.get_or_create(
+        name="Teddy Plush",
+        defaults=dict(
+            description="Classic cuddle",
+            icon_path="pets/teddy_full.png",
+            price=150,
+            category="pet",
+            value=0,
+        ),
+    )
+    ShopItem.get_or_create(
+        name="Room Base",
+        defaults=dict(
+            description="Starter room decor",
+            icon_path="room_icons/room_base.svg",
+            price=80,
+            category="decoration",
+            value=0,
+        ),
+    )

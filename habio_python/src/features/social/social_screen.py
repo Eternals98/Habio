@@ -29,7 +29,7 @@ def SocialScreen(page: ft.Page):
                     ft.Icon(ft.icons.PERSON, color=ft.Colors.CYAN),
                     ft.Column([
                         ft.Text(user.username, weight="bold"),
-                        ft.Text(f"Lvl: {user.level} | Pet: {user.pet_name}", size=12, color=ft.Colors.GREY)
+                    ft.Text(f"Lvl: {user.level} | Pet: {user.pet_name}", size=12, color=ft.Colors.TEAL_700)
                     ]),
                     ft.IconButton(ft.icons.CARD_GIFTCARD, tooltip="Send Gift", 
                                   on_click=lambda _: open_gift_dialog(user))

@@ -1,8 +1,47 @@
 import flet as ft
 from src.features.auth.auth_controller import AuthController
+from src.core.theme import image_from_file, image_fit_contain
 import os
 
 def LoginScreen(page: ft.Page):
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+    gif_welcome_src = "assets/lottie/Welcome.gif"
+    gif_welcome_path = os.path.join(base_dir, "assets", "lottie", "Welcome.gif")
+    gif_bird_src = "assets/lottie/Wavey Birdie.gif"
+    gif_bird_path = os.path.join(base_dir, "assets", "lottie", "Wavey Birdie.gif")
+    lottie_welcome_src = "assets/lottie/Welcome.json"
+    lottie_welcome_path = os.path.join(base_dir, "assets", "lottie", "Welcome.json")
+    lottie_bird_src = "assets/lottie/Wavey Birdie.json"
+    lottie_bird_path = os.path.join(base_dir, "assets", "lottie", "Wavey Birdie.json")
+    lottie_cls = getattr(ft, "Lottie", None)
+
+    def maybe_lottie(src, path, width=220, height=220, opacity=1.0):
+        if not lottie_cls or not os.path.exists(path):
+            return None
+        return lottie_cls(
+            src=src,
+            repeat=True,
+            animate=True,
+            fit=image_fit_contain(),
+            width=width,
+            height=height,
+            opacity=opacity,
+        )
+
+    def maybe_gif(src, path, width=220, height=220, opacity=1.0):
+        img = image_from_file(path, width=width, height=height, opacity=opacity)
+        if img:
+            return img
+        if not os.path.exists(path):
+            return None
+        return ft.Image(
+            src=src,
+            width=width,
+            height=height,
+            fit=image_fit_contain(),
+            opacity=opacity,
+        )
+
     # ---------- Inputs ----------
     username_field = ft.TextField(
         label="Username",
@@ -45,7 +84,7 @@ def LoginScreen(page: ft.Page):
     def login(e):
         success, message = AuthController.login(username_field.value, password_field.value)
         if success:
-            page.go("/dashboard")
+            page.go("/welcome")
         else:
             error_text.value = message
             login_button.scale = 0.97
@@ -96,6 +135,9 @@ def LoginScreen(page: ft.Page):
         bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.INDIGO_300),
     )
 
+    welcome_lottie = None
+    bird_lottie = None
+
     # ---------- Card ----------
     title_row = ft.Row(
         [
@@ -129,7 +171,7 @@ def LoginScreen(page: ft.Page):
                 ft.Text(
                     "Alimenta tu mascota con consistencia.\nUn hábito = una mascota.",
                     size=13,
-                    color=ft.Colors.BLUE_GREY_600,
+                    color=ft.Colors.TEAL_600,
                     text_align=ft.TextAlign.CENTER,
                 ),
                 ft.Container(height=18),
@@ -183,6 +225,18 @@ def LoginScreen(page: ft.Page):
                 alignment=ft.Alignment.CENTER,
                 expand=True,
             ),
+
+            # Birdie (top-middle) and welcome (bottom)
+            ft.Container(
+                content=bird_lottie,
+                alignment=ft.Alignment(0, -0.55),
+                expand=True,
+            ) if bird_lottie else ft.Container(),
+            ft.Container(
+                content=welcome_lottie,
+                alignment=ft.Alignment(0, 0.85),
+                expand=True,
+            ) if welcome_lottie else ft.Container(),
         ],
         expand=True,
     )

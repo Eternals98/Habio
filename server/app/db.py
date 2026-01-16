@@ -31,13 +31,74 @@ def init_db():
             models.ShopItem,
             models.InventoryItem,
             models.Gift,
+            models.WheelPrize,
         ])
-        # Seed shop items if empty
-        if models.ShopItem.select().count() == 0:
-            models.ShopItem.create(name="Apple", description="A healthy snack", icon_path="🍎", price=10, category="food", value=20)
-            models.ShopItem.create(name="Teddy Bear", description="A cute accessory", icon_path="🧸", price=50, category="accessory", value=0)
-            models.ShopItem.create(name="Pizza", description="Delicious food", icon_path="🍕", price=25, category="food", value=30)
 
+    # Ensure baseline shop items exist
+    models.ShopItem.get_or_create(
+        name="Ducky Plush",
+        defaults=dict(
+            description="Soft and cheerful",
+            icon_path="pets/ducky_full.png",
+            price=120,
+            category="pet",
+            value=0,
+        ),
+    )
+    models.ShopItem.get_or_create(
+        name="Penguin Plush",
+        defaults=dict(
+            description="Cool and cozy",
+            icon_path="pets/penguin_full.png",
+            price=120,
+            category="pet",
+            value=0,
+        ),
+    )
+    models.ShopItem.get_or_create(
+        name="Teddy Plush",
+        defaults=dict(
+            description="Classic cuddle",
+            icon_path="pets/teddy_full.png",
+            price=150,
+            category="pet",
+            value=0,
+        ),
+    )
+    models.ShopItem.get_or_create(
+        name="Room Base",
+        defaults=dict(
+            description="Starter room decor",
+            icon_path="room_icons/room_base.svg",
+            price=80,
+            category="decoration",
+            value=0,
+        ),
+    )
+
+    # Ensure baseline wheel prizes exist
+    models.WheelPrize.get_or_create(
+        name="50 HabiPoints",
+        defaults=dict(prize_type="coins", value=50, weight=10),
+    )
+    models.WheelPrize.get_or_create(
+        name="100 HabiPoints",
+        defaults=dict(prize_type="coins", value=100, weight=6),
+    )
+    models.WheelPrize.get_or_create(
+        name="200 HabiPoints",
+        defaults=dict(prize_type="coins", value=200, weight=3),
+    )
+    for item in models.ShopItem.select().limit(3):
+        models.WheelPrize.get_or_create(
+            name=item.name,
+            defaults=dict(
+                prize_type="item",
+                value=item.id,
+                icon_path=item.icon_path,
+                weight=2,
+            ),
+        )
 
 if __name__ == "__main__":
     init_db()

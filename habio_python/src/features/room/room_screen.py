@@ -2,17 +2,27 @@ import flet as ft
 from src.models.room import Room
 from src.features.auth.auth_controller import AuthController
 from src.features.room.room_repository import list_rooms, create_room as api_create_room
-import flet as ft
+from src.core.theme import show_snack
 
 
 def RoomScreen(page: ft.Page):
     rooms_column = ft.Column(scroll=ft.ScrollMode.AUTO)
 
     def build_room_card_from_dict(room_dict):
+        room_id = room_dict.get("id")
         return ft.Container(
             content=ft.Column([
                 ft.Text(room_dict.get("name"), size=18, weight="bold"),
                 ft.Text(f"Habits: {room_dict.get('habits_count', '?')}", size=14),
+                ft.Row(
+                    [
+                        ft.ElevatedButton(
+                            "Enter",
+                            on_click=lambda _: page.go(f"/room/{room_id}") if room_id else None,
+                        ),
+                    ],
+                    alignment=ft.MainAxisAlignment.END,
+                ),
             ]),
             padding=10,
             bgcolor=ft.Colors.SURFACE_VARIANT,
@@ -27,6 +37,15 @@ def RoomScreen(page: ft.Page):
             content=ft.Column([
                 ft.Text(room.name, size=18, weight="bold"),
                 ft.Text(f"Habits: {len(room.habits)}", size=14),
+                ft.Row(
+                    [
+                        ft.ElevatedButton(
+                            "Enter",
+                            on_click=lambda _: page.go(f"/room/{room.id}"),
+                        ),
+                    ],
+                    alignment=ft.MainAxisAlignment.END,
+                ),
             ]),
             padding=10,
             bgcolor=ft.Colors.SURFACE_VARIANT,
@@ -66,9 +85,14 @@ def RoomScreen(page: ft.Page):
                 try:
                     api_create_room(name_field.value)
                     load_rooms()
+                    show_snack(page, "Room created")
                 except Exception:
-                    Room.create(user=user, name=name_field.value)
-                    load_rooms()
+                    try:
+                        Room.create(user=user, name=name_field.value)
+                        load_rooms()
+                        show_snack(page, "Room created")
+                    except Exception as ex:
+                        show_snack(page, str(ex))
                 close_dlg(e)
 
         name_field = ft.TextField(label="Room Name")
@@ -86,12 +110,20 @@ def RoomScreen(page: ft.Page):
 
     load_rooms()
     return ft.Container(
-        content=ft.Column([
-            ft.Text("My Rooms", size=24, weight="bold"),
-            ft.ElevatedButton("Create New Room", on_click=create_room),
-            ft.Container(height=10),
-            rooms_column
-        ]),
+        content=ft.Column(
+            [
+                ft.Row(
+                    [
+                        ft.Text("My Rooms", size=24, weight="bold", expand=True),
+                        ft.TextButton("Back to Dashboard", on_click=lambda _: page.go("/dashboard")),
+                    ],
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                ),
+                ft.ElevatedButton("Create New Room", on_click=create_room),
+                ft.Container(height=10),
+                rooms_column,
+            ]
+        ),
         padding=20,
-        expand=True
+        expand=True,
     )

@@ -63,7 +63,7 @@ class HabitController:
                     user.xp += habit.xp_reward
                     user.coins += habit.coin_reward
                     user.save()
-                    return True, f"Completed! +{habit.xp_reward} XP, +{habit.coin_reward} Coins"
+                    return True, f"Completed! +{habit.xp_reward} XP, +{habit.coin_reward} HabiPoints"
                 return False, "Already completed today"
             except Habit.DoesNotExist:
                 return False, "Habit not found"

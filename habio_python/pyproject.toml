@@ -8,9 +8,19 @@ version = "1.0.0"
 description = "Gamified habit tracker app"
 authors = [{name = "Your Name"}]
 dependencies = [
-    "flet",
+    "flet>=0.23.0",
     "peewee",
     "requests"
+]
+
+[project.optional-dependencies]
+dev = [
+    "black",
+    "flake8",
+    "mypy",
+    "pre-commit",
+    "pylint",
+    "pytest"
 ]
 
 [tool.flet]
@@ -27,3 +37,31 @@ permissions = [
 
 [tool.flet.ios]
 bundle_id = "com.yourcompany.habio"
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.pylint.main]
+py-version = "3.12"
+ignore = ["migrations", "__pycache__", ".venv"]
+
+[tool.pylint.format]
+max-line-length = 100
+
+[tool.pylint."messages control"]
+disable = [
+    "missing-module-docstring",
+    "missing-function-docstring",
+    "missing-class-docstring"
+]
