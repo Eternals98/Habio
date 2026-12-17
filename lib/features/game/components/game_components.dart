@@ -62,6 +62,7 @@ class HabitPetComponent extends PositionComponent
   double _blinkCooldown = 3;
 
   PeriodTracker _period;
+  PeriodTracker get period => _period;
   Object? _lastSaved;
   double? _timer;
 
@@ -86,6 +87,8 @@ class HabitPetComponent extends PositionComponent
         return '¡Genial! Objetivo cumplido 🏆';
       case 'onMissed':
         return 'No pasa nada, mañana seguimos 💪';
+      case 'onRevive':
+        return '¡He vuelto! Gracias por rescatarme 💛';
       default:
         return '';
     }
@@ -121,31 +124,15 @@ class HabitPetComponent extends PositionComponent
 
   HabitPetComponent.fromHabit(Habit h, this.groundY)
     : habit = h,
-      _period = _trackerFor(h),
+      _period = PeriodTracker.fromHabit(h),
       super(
         size: Vector2(petSize, petSize + nameHeight),
         anchor: Anchor.center,
       );
 
-  static PeriodTracker _trackerFor(Habit h) => PeriodTracker(
-    frequencyPeriod: h.frequencyPeriod,
-    frequencyCount: h.frequencyCount,
-    doneInPeriod: h.progress,
-    streak: h.streak,
-    failCount: h.failCount,
-    lastCompletedDate: h.lastCompletedDate,
-    periodStart: h.periodStart,
-  );
-
   /// El hábito con el progreso que tiene ahora la mascota.
-  Habit get currentHabit => habit.copyWith(
-    roomId: gameRef.roomId,
-    progress: _period.doneInPeriod,
-    streak: _period.streak,
-    failCount: _period.failCount,
-    lastCompletedDate: _period.lastCompletedDate,
-    periodStart: _period.periodStart,
-  );
+  Habit get currentHabit =>
+      _period.applyTo(habit.copyWith(roomId: gameRef.roomId));
 
   Object get _progressState => (
     _period.doneInPeriod,
@@ -153,22 +140,44 @@ class HabitPetComponent extends PositionComponent
     _period.failCount,
     _period.lastCompletedDate,
     _period.periodStart,
+    // Sin la hora: si el guardado falla, se vuelve a calcular y cambia.
+    _period.diedAt == null,
   );
 
-  void _saveProgress() {
+  void _saveProgress({bool earnedCroqueta = false, bool diedAtOnly = false}) {
     _lastSaved = _progressState;
-    gameRef.onSaveProgress?.call(currentHabit);
+    gameRef.onSaveProgress?.call(
+      currentHabit,
+      earnedCroqueta: earnedCroqueta,
+      diedAtOnly: diedAtOnly,
+    );
   }
 
   /// Aplica los datos que llegan de Firestore. Sus avisos ya incluyen los
   /// guardados locales pendientes, así que lo recibido manda.
   void updateHabit(Habit h) {
+    final now = DateTime.now();
     final previousFails = _period.failCount;
+    final wasLost = _period.isLost(now);
+    final wasDead = _period.isDead;
+    final petChanged = h.petType != habit.petType;
     habit = h;
-    _period = _trackerFor(h);
+    _period = PeriodTracker.fromHabit(h);
     if (!isLoaded) return; // onLoad usará ya los datos nuevos
-    _checkPeriod(DateTime.now());
+    _checkPeriod(now);
     if (_period.failCount != previousFails) _applyStatusFromFail();
+    if (wasDead && !_period.isDead) _onRevived(adopted: wasLost);
+    if (petChanged) _reloadVisual();
+  }
+
+  /// La imagen anterior se queda hasta que la nueva está lista.
+  Future<void> _reloadVisual() async {
+    final petType = habit.petType;
+    final visual = await _createVisual();
+    if (habit.petType != petType) return; // cambió otra vez mientras cargaba
+    visual.current = _visual.current;
+    _visual.removeFromParent();
+    add(_visual = visual);
   }
 
   void _checkPeriod(DateTime now) {
@@ -179,9 +188,11 @@ class HabitPetComponent extends PositionComponent
     // Si el guardado falló, Firestore devuelve los datos viejos y el cálculo
     // se repite: no reintentar aquí o se guardaría en bucle.
     if (_progressState == _lastSaved) return;
-    _saveProgress();
+    _saveProgress(diedAtOnly: change == PeriodChange.deathDated);
 
-    if (change == PeriodChange.started) return;
+    if (change == PeriodChange.started || change == PeriodChange.deathDated) {
+      return;
+    }
     if (change == PeriodChange.missed) {
       onMissedPeriod?.call(habitId, _period.failCount);
       _say('onMissed');
@@ -225,12 +236,19 @@ class HabitPetComponent extends PositionComponent
     final now = DateTime.now();
     _checkPeriod(now);
     if (!_period.addCompletion(now)) return;
-    _saveProgress();
+    _saveProgress(earnedCroqueta: _period.earnedCroqueta);
     _applyStatusFromFail();
     _celebrate();
     _say('onComplete');
 
     // 🔔 Reprogramar notificaciones tras completar manualmente
+    _reprogramNotifications();
+  }
+
+  void _onRevived({required bool adopted}) {
+    _enterMove();
+    _celebrate();
+    _say(adopted ? 'onEnter' : 'onRevive');
     _reprogramNotifications();
   }
 
@@ -269,26 +287,8 @@ class HabitPetComponent extends PositionComponent
     }
 
     // 2) Sprite
-    final petId = habit.petType.trim().toLowerCase();
-    final imagePath = 'pets/${petId}_full.png';
-
-    _visual = await PetVisual.createFromPath(
-      images: gameRef.images,
-      imagePath: imagePath,
-      petSize: petSize,
-      cols: cols,
-      rows: rows,
-      idleStep: idleStep,
-      walkStep: walkStep,
-      carryStep: carryStep,
-      landStep: landStep,
-      hurtStep: hurtStep,
-      dizzyStep: dizzyStep,
-      celebrateStep: celebrateStep,
-      deadStep: deadStep,
-    );
+    _visual = await _createVisual();
     add(_visual);
-    _visual.position = Vector2(size.x / 2, nameHeight + petSize / 2);
 
     _applyStatusFromFail();
     if (_period.isDead) _visual.animationTicker?.setToLast();
@@ -313,6 +313,28 @@ class HabitPetComponent extends PositionComponent
     });
 
     return super.onLoad();
+  }
+
+  Future<SpriteAnimationGroupComponent<PetAnim>> _createVisual() async {
+    final petId = habit.petType.trim().toLowerCase();
+    final imagePath = 'pets/${petId}_full.png';
+
+    final visual = await PetVisual.createFromPath(
+      images: gameRef.images,
+      imagePath: imagePath,
+      petSize: petSize,
+      cols: cols,
+      rows: rows,
+      idleStep: idleStep,
+      walkStep: walkStep,
+      carryStep: carryStep,
+      landStep: landStep,
+      hurtStep: hurtStep,
+      dizzyStep: dizzyStep,
+      celebrateStep: celebrateStep,
+      deadStep: deadStep,
+    );
+    return visual..position = Vector2(size.x / 2, nameHeight + petSize / 2);
   }
 
   // --- movimiento y estados visuales ---
@@ -425,28 +447,14 @@ class HabitPetComponent extends PositionComponent
 
   @override
   void onTapUp(TapUpEvent event) {
-    final ctx = gameRef.buildContext;
-    if (ctx == null) return;
-
     if (_period.isDead) {
-      showDialog(
-        context: ctx,
-        builder:
-            (_) => AlertDialog(
-              title: Text(name),
-              content: const Text(
-                'Murió tras ${PeriodTracker.maxFails} periodos sin cumplir.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cerrar'),
-                ),
-              ],
-            ),
-      );
+      gameRef.onDeadPetTap?.call(this);
       return;
     }
+
+    final ctx = gameRef.buildContext;
+    if (ctx == null) return;
+    final goalsLeft = _period.goalsToCroqueta;
 
     showDialog(
       context: ctx,
@@ -466,6 +474,12 @@ class HabitPetComponent extends PositionComponent
                   '(${frequencyPeriod == 'week' ? 'semana' : 'día'})',
                 ),
                 Text('Racha: ${_period.streak}'),
+                Text(
+                  goalsLeft == 1
+                      ? 'Próxima croqueta especial: falta 1 meta seguida'
+                      : 'Próxima croqueta especial: faltan $goalsLeft metas '
+                          'seguidas',
+                ),
                 if (_period.isGoalMet)
                   const Text('La meta de este periodo ya está cumplida'),
               ],

@@ -6,5 +6,8 @@ abstract class UserRepository {
 
   /// Devuelve `null` solo si el perfil no existe; si falla la lectura, lanza.
   Future<UserProfile?> getUserProfile(String uid);
+
+  /// Croquetas especiales que tiene el usuario.
+  Stream<int> watchCroquetas(String uid);
   Future<void> updateUserProfile(UserProfile profile);
 }

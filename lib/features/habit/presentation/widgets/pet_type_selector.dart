@@ -9,11 +9,15 @@ class PetTypeSelector extends ConsumerWidget {
   final Function(PetTypeModel) onSelected;
   final bool enabled;
 
+  /// Si se indica, solo se muestran estas mascotas.
+  final Set<String>? allowedIds;
+
   const PetTypeSelector({
     super.key,
     required this.selected,
     required this.onSelected,
     this.enabled = true,
+    this.allowedIds,
   });
 
   @override
@@ -34,7 +38,11 @@ class PetTypeSelector extends ConsumerWidget {
                   runSpacing: 8,
                   children:
                       list
-                          .where((p) => p.available)
+                          .where(
+                            (p) =>
+                                p.available &&
+                                (allowedIds?.contains(p.id) ?? true),
+                          )
                           .map(
                             (pet) => ChoiceChip(
                               label: Text(pet.name),

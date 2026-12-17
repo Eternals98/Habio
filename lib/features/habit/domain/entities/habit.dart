@@ -19,6 +19,7 @@ class Habit {
   final DateTime? lastCompletedDate; // última vez que se cumplió la meta
   final int failCount; // 0..3; con 3 la mascota está muerta
   final String? periodStart; // yyyy-MM-dd, primer día del periodo de progress
+  final DateTime? diedAt; // cuándo se registró la muerte; null si vive
   final String roomId;
   final DateTime createdAt;
 
@@ -44,6 +45,7 @@ class Habit {
     required this.lastCompletedDate,
     required this.failCount,
     required this.periodStart,
+    required this.diedAt,
     required this.roomId,
     required this.createdAt,
     required this.frequencyCount,
@@ -67,6 +69,7 @@ class Habit {
     DateTime? lastCompletedDate,
     int? failCount,
     String? periodStart,
+    DateTime? Function()? diedAt, // función para poder pasar null
     String? roomId,
     DateTime? createdAt,
     int? frequencyCount,
@@ -90,6 +93,7 @@ class Habit {
       lastCompletedDate: lastCompletedDate ?? this.lastCompletedDate,
       failCount: failCount ?? this.failCount,
       periodStart: periodStart ?? this.periodStart,
+      diedAt: diedAt != null ? diedAt() : this.diedAt,
       roomId: roomId ?? this.roomId,
       createdAt: createdAt ?? this.createdAt,
       frequencyCount: frequencyCount ?? this.frequencyCount,

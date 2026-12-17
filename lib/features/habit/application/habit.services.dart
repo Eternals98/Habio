@@ -1,5 +1,6 @@
 import 'package:per_habit/core/config/helpers/status_helper.dart';
 import 'package:per_habit/core/config/models/status_model.dart';
+import 'package:per_habit/features/game/components/pet/pet_tracker.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/domain/reposotories/habit_repository.dart';
 
@@ -94,6 +95,7 @@ class ClearTempStatusUseCase {
         lastCompletedDate: habit.lastCompletedDate,
         failCount: habit.failCount,
         periodStart: habit.periodStart,
+        diedAt: habit.diedAt,
         roomId: habit.roomId,
         createdAt: habit.createdAt,
         frequencyCount: habit.frequencyCount,
@@ -151,8 +153,49 @@ class UpdateHabitProgressUseCase {
 
   UpdateHabitProgressUseCase(this.repository);
 
-  Future<void> call(Habit habit) async {
-    await repository.updateProgress(habit);
+  /// [earnedBy]: usuario que gana una croqueta especial con este progreso.
+  /// [diedAtOnly]: guarda solo la fecha de la muerte.
+  Future<void> call(
+    Habit habit, {
+    String? earnedBy,
+    bool diedAtOnly = false,
+  }) async {
+    await repository.updateProgress(
+      habit,
+      earnedBy: earnedBy,
+      diedAtOnly: diedAtOnly,
+    );
+  }
+}
+
+class UseCroquetaUseCase {
+  final HabitRepository repository;
+
+  UseCroquetaUseCase(this.repository);
+
+  /// Devuelve false, sin gastar nada, si ya está viva, pasó el plazo o no
+  /// quedan croquetas.
+  Future<bool> call(Habit habit, String uid) {
+    return repository.useCroqueta(habit, uid, (current) {
+      final now = DateTime.now();
+      // El servidor puede no saber aún que murió.
+      final tracker = PeriodTracker.fromHabit(current)..tick(now);
+      return tracker.revive(now) ? tracker.applyTo(current) : null;
+    });
+  }
+}
+
+class AdoptPetUseCase {
+  final HabitRepository repository;
+
+  AdoptPetUseCase(this.repository);
+
+  /// Devuelve false si la mascota vive o aún se puede revivir.
+  Future<bool> call(Habit habit, String petType) {
+    return repository.adoptPet(
+      habit,
+      (current) => PeriodTracker.adopt(current, petType, DateTime.now()),
+    );
   }
 }
 

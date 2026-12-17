@@ -24,6 +24,7 @@ class HabitMapper {
       lastCompletedDate: model.lastCompletedDate,
       failCount: model.failCount,
       periodStart: model.periodStart,
+      diedAt: model.diedAt,
       roomId: model.roomId,
       createdAt: model.createdAt,
 
@@ -65,6 +66,7 @@ class HabitMapper {
       lastCompletedDate: entity.lastCompletedDate,
       failCount: entity.failCount,
       periodStart: entity.periodStart,
+      diedAt: entity.diedAt,
       roomId: entity.roomId,
       createdAt: entity.createdAt,
       frequencyCount: entity.frequencyCount,

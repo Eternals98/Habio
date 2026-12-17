@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flame/game.dart';
 import 'package:flame/cache.dart';
 
+import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
+import 'package:per_habit/features/game/components/game_components.dart';
 import 'package:per_habit/features/game/habio_game.dart';
 import 'package:per_habit/features/game/widgets/message_cache.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
@@ -14,6 +16,7 @@ import 'package:per_habit/features/habit/presentation/screens/edit_habit_screen.
 import 'package:per_habit/features/navigation/presentation/widgets/app_bar_actions.dart';
 import 'package:per_habit/features/room/domain/entities/room.dart';
 import 'package:per_habit/features/room/presentation/controllers/room_providers.dart';
+import 'package:per_habit/features/room/presentation/widgets/dead_pet_dialog.dart';
 
 class RoomDetailsScreen extends ConsumerStatefulWidget {
   final String roomId;
@@ -45,17 +48,76 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
     if (mounted) setState(() => _room = room);
   }
 
-  Future<void> _saveProgress(Habit habit) async {
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  String? get _uid => ref.read(authControllerProvider).user?.uid;
+
+  Future<void> _saveProgress(
+    Habit habit, {
+    bool earnedCroqueta = false,
+    bool diedAtOnly = false,
+  }) async {
+    final earnedBy = earnedCroqueta ? _uid : null;
+    // Sin esperar al guardado: sin conexión no termina hasta recuperarla.
+    if (earnedBy != null) _showMessage('¡Ganaste una croqueta especial!');
     try {
-      await ref.read(habitControllerProvider.notifier).updateProgress(habit);
+      await ref
+          .read(habitControllerProvider.notifier)
+          .updateProgress(habit, earnedBy: earnedBy, diedAtOnly: diedAtOnly);
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          const SnackBar(content: Text('No se pudo guardar el progreso.')),
-        );
+      _showMessage('No se pudo guardar el progreso.');
     }
+  }
+
+  /// Si funciona, la mascota revive con el aviso de Firestore.
+  Future<void> _useCroqueta(HabitPetComponent pet) async {
+    final uid = _uid;
+    if (uid == null) return;
+    try {
+      final used = await ref
+          .read(habitControllerProvider.notifier)
+          .useCroqueta(pet.currentHabit, uid);
+      if (used) {
+        _showMessage('¡${pet.name} ha revivido!');
+      } else if (pet.period.isLost(DateTime.now())) {
+        _showMessage('No se gastó: se acabó el plazo para revivirla.');
+      } else {
+        _showMessage('No se gastó: ya está viva o no te quedan croquetas.');
+      }
+    } catch (_) {
+      _showMessage('No se pudo usar la croqueta. Revisa tu conexión.');
+    }
+  }
+
+  /// Si funciona, la mascota nueva aparece con el aviso de Firestore.
+  Future<void> _adoptPet(HabitPetComponent pet, String petType) async {
+    try {
+      final adopted = await ref
+          .read(habitControllerProvider.notifier)
+          .adoptPet(pet.currentHabit, petType);
+      if (!adopted) {
+        _showMessage('No se cambió nada: esta mascota ya no está perdida.');
+      }
+    } catch (_) {
+      _showMessage('No se pudo adoptar. Revisa tu conexión.');
+    }
+  }
+
+  void _onDeadPetTap(HabitPetComponent pet) {
+    showDialog(
+      context: context,
+      builder:
+          (_) => DeadPetDialog(
+            pet: pet,
+            onUseCroqueta: () => _useCroqueta(pet),
+            onAdopt: (petType) => _adoptPet(pet, petType),
+          ),
+    );
   }
 
   void _onAddHabit() {
@@ -215,6 +277,7 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
           roomId: widget.roomId,
           initialHabits: habits,
           onSaveProgress: _saveProgress,
+          onDeadPetTap: _onDeadPetTap,
         );
 
         return FutureBuilder<void>(

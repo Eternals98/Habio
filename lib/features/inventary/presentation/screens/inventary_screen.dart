@@ -1,10 +1,11 @@
 // lib/features/inventary/presentation/screens/inventary_screen.dart
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
 import 'package:per_habit/features/inventary/presentation/controllers/inventary_provider.dart';
 import 'package:per_habit/features/inventary/presentation/widgets/item_list.dart';
 import 'package:per_habit/features/navigation/presentation/widgets/app_bar_actions.dart';
+import 'package:per_habit/features/user/presentation/controllers/user_provider.dart';
 
 class InventaryScreen extends ConsumerStatefulWidget {
   const InventaryScreen({super.key});
@@ -20,7 +21,7 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = ref.read(authControllerProvider).user?.uid;
     if (uid != null && uid != _boundUserId) {
       _boundUserId = uid;
       // Suscríbete al inventario del usuario
@@ -31,6 +32,7 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(inventoryControllerProvider);
+    final croquetas = ref.watch(croquetasProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -43,6 +45,17 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
         data: (inventario) {
           return Column(
             children: [
+              ListTile(
+                leading: const Icon(Icons.pets),
+                title: const Text('Croquetas especiales'),
+                subtitle: Text(
+                  croquetas.when(
+                    data: (n) => 'Cantidad: $n',
+                    loading: () => 'Cargando…',
+                    error: (_, __) => 'No se pudo leer la cantidad',
+                  ),
+                ),
+              ),
               _buildCategoryButtons(),
               Expanded(
                 child: ItemList(

@@ -36,8 +36,6 @@ class HabitForm extends ConsumerStatefulWidget {
 }
 
 class _HabitFormState extends ConsumerState<HabitForm> {
-  static const String kFreePetId = 'teddy';
-
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
 
@@ -98,10 +96,6 @@ class _HabitFormState extends ConsumerState<HabitForm> {
     super.dispose();
   }
 
-  bool _isPetAllowed(Set<String> allowedIds, String petId) {
-    return petId == kFreePetId || allowedIds.contains(petId);
-  }
-
   Future<void> _submit(Set<String> allowedIds) async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -114,7 +108,7 @@ class _HabitFormState extends ConsumerState<HabitForm> {
     }
 
     // Validar que la mascota esté permitida (inventario o teddy gratis)
-    if (!isEdit && !_isPetAllowed(allowedIds, selectedPet!.id)) {
+    if (!isEdit && !allowedIds.contains(selectedPet!.id)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No tienes esa mascota en tu inventario.'),
@@ -156,6 +150,7 @@ class _HabitFormState extends ConsumerState<HabitForm> {
           widget.initialHabit?.frequencyPeriod == period.id
               ? widget.initialHabit?.periodStart
               : PeriodTracker.periodStartOf(DateTime.now(), period.id),
+      diedAt: widget.initialHabit?.diedAt,
       roomId: widget.roomId,
       createdAt: widget.initialHabit?.createdAt ?? DateTime.now(),
       frequencyCount: frequencyCount,
@@ -186,7 +181,7 @@ class _HabitFormState extends ConsumerState<HabitForm> {
         petTypesProvider.future,
       ); // disponibles: true
       final pool =
-          petTypes.where((p) => _isPetAllowed(allowedIds, p.id)).toList();
+          petTypes.where((p) => allowedIds.contains(p.id)).toList();
       if (pool.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No tienes mascotas disponibles aún.')),
@@ -236,21 +231,7 @@ class _HabitFormState extends ConsumerState<HabitForm> {
             ? const AsyncValue<List<dynamic>>.data(const [])
             : ref.watch(userInventoryStreamProvider(uid));
 
-    // Construir set de mascotas permitidas desde inventario + teddy gratis
-    final allowedPetIds = <String>{
-      kFreePetId, // siempre disponible
-      ...invAsync.maybeWhen(
-        data:
-            (items) =>
-                items
-                    .where(
-                      (it) => (it.category == 'mascota') && (it.cantidad > 0),
-                    )
-                    .map((it) => it.id)
-                    .cast<String>(),
-        orElse: () => const <String>[],
-      ),
-    };
+    final allowedPetIds = ref.watch(allowedPetIdsProvider);
 
     return Form(
       key: _formKey,
@@ -271,7 +252,7 @@ class _HabitFormState extends ConsumerState<HabitForm> {
           PetTypeSelector(
             selected: selectedPet,
             onSelected: (p) {
-              if (!disabledInEdit && !_isPetAllowed(allowedPetIds, p.id)) {
+              if (!disabledInEdit && !allowedPetIds.contains(p.id)) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(

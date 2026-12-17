@@ -9,12 +9,15 @@ class HabioGame extends FlameGame {
   final String roomId;
   final List<Habit> initialHabits;
 
-  final void Function(Habit habit)? onSaveProgress;
+  final void Function(Habit habit, {bool earnedCroqueta, bool diedAtOnly})?
+  onSaveProgress;
+  final void Function(HabitPetComponent pet)? onDeadPetTap;
 
   HabioGame({
     required this.roomId,
     this.initialHabits = const [],
     this.onSaveProgress,
+    this.onDeadPetTap,
   });
 
   late List<Habit> _habits = initialHabits;

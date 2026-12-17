@@ -21,6 +21,9 @@ class UserRepositoryImpl implements UserRepository {
   }
 
   @override
+  Stream<int> watchCroquetas(String uid) => _datasource.watchCroquetas(uid);
+
+  @override
   Future<void> updateUserProfile(UserProfile profile) {
     final model = UserProfileMapper.toModel(profile);
     return _datasource.updateUser(model);

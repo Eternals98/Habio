@@ -1,10 +1,14 @@
 // lib/features/game/pet/period_tracker.dart
 import 'dart:math';
 
-enum PeriodChange { none, started, completed, missed }
+import 'package:per_habit/features/habit/domain/entities/habit.dart';
+
+enum PeriodChange { none, started, completed, missed, deathDated }
 
 class PeriodTracker {
   static const int maxFails = 3;
+  static const int croquetaStreak = 7; // metas seguidas por croqueta
+  static const Duration reviveWindow = Duration(hours: 24); // para revivirla
 
   final String frequencyPeriod; // 'day' | 'week'
   final int frequencyCount;
@@ -14,6 +18,10 @@ class PeriodTracker {
   int failCount; // 0..3
   DateTime? lastCompletedDate; // última vez que se cumplió la meta
   String? periodStart; // yyyy-MM-dd, primer día del periodo de doneInPeriod
+  DateTime? diedAt; // cuándo se registró la muerte
+
+  /// Si la última marca ganó una croqueta especial.
+  bool earnedCroqueta = false;
 
   PeriodTracker({
     required this.frequencyPeriod,
@@ -23,10 +31,35 @@ class PeriodTracker {
     this.failCount = 0,
     this.lastCompletedDate,
     this.periodStart,
+    this.diedAt,
   });
+
+  factory PeriodTracker.fromHabit(Habit h) => PeriodTracker(
+    frequencyPeriod: h.frequencyPeriod,
+    frequencyCount: h.frequencyCount,
+    doneInPeriod: h.progress,
+    streak: h.streak,
+    failCount: h.failCount,
+    lastCompletedDate: h.lastCompletedDate,
+    periodStart: h.periodStart,
+    diedAt: h.diedAt,
+  );
+
+  /// [habit] con el progreso de este seguimiento.
+  Habit applyTo(Habit habit) => habit.copyWith(
+    progress: doneInPeriod,
+    streak: streak,
+    failCount: failCount,
+    lastCompletedDate: lastCompletedDate,
+    periodStart: periodStart,
+    diedAt: () => diedAt,
+  );
 
   bool get isDead => failCount >= maxFails;
   bool get isGoalMet => doneInPeriod >= frequencyCount;
+
+  /// Metas seguidas que faltan para la próxima croqueta especial.
+  int get goalsToCroqueta => croquetaStreak - streak % croquetaStreak;
 
   /// Primer día (yyyy-MM-dd) del periodo al que pertenece [date].
   static String periodStartOf(DateTime date, String frequencyPeriod) =>
@@ -45,6 +78,7 @@ class PeriodTracker {
 
   /// Suma una vez. Devuelve false si no cambió nada (muerta o meta cumplida).
   bool addCompletion(DateTime now) {
+    earnedCroqueta = false;
     if (isDead || isGoalMet) return false;
     doneInPeriod++;
     if (isGoalMet) {
@@ -55,15 +89,56 @@ class PeriodTracker {
           periodStartOf(last, frequencyPeriod) !=
               periodStartOf(now, frequencyPeriod)) {
         streak++;
+        earnedCroqueta = streak % croquetaStreak == 0;
       }
       lastCompletedDate = now;
     }
     return true;
   }
 
-  /// Pone el estado al día. Solo cambia algo si empezó otro periodo.
+  /// Lo que queda para revivirla. Si el reloj va hacia atrás, no pasa de 24 h.
+  Duration reviveTimeLeft(DateTime now) {
+    final left = reviveWindow - now.difference(diedAt ?? now);
+    if (left.isNegative) return Duration.zero;
+    return left > reviveWindow ? reviveWindow : left;
+  }
+
+  /// Murió y ya pasó el plazo: ninguna croqueta la revive.
+  bool isLost(DateTime now) => isDead && reviveTimeLeft(now) == Duration.zero;
+
+  /// Vuelve a empezar en el periodo actual. Devuelve false si ya está viva o
+  /// si pasó el plazo.
+  bool revive(DateTime now) {
+    if (!isDead || isLost(now)) return false;
+    _restart(now);
+    return true;
+  }
+
+  /// [habit] con una mascota nueva, o null si la actual no está perdida.
+  static Habit? adopt(Habit habit, String petType, DateTime now) {
+    final tracker = PeriodTracker.fromHabit(habit);
+    if (!tracker.isLost(now)) return null;
+    tracker._restart(now);
+    return tracker
+        .applyTo(habit)
+        .copyWith(petType: petType, level: 1, experience: 0, life: 100);
+  }
+
+  void _restart(DateTime now) {
+    failCount = 0;
+    streak = 0;
+    diedAt = null;
+    initWith(now);
+  }
+
+  /// Pone el estado al día. Solo cambia algo si empezó otro periodo o si una
+  /// mascota muerta aún no tiene la fecha de su muerte.
   PeriodChange tick(DateTime now) {
-    if (isDead) return PeriodChange.none;
+    if (isDead) {
+      if (diedAt != null) return PeriodChange.none;
+      diedAt = now;
+      return PeriodChange.deathDated;
+    }
 
     final saved = DateTime.tryParse(periodStart ?? '');
     if (saved == null) {
@@ -85,6 +160,7 @@ class PeriodTracker {
 
     failCount = min(failCount + missed, maxFails);
     streak = 0;
+    if (isDead) diedAt = now;
     return PeriodChange.missed;
   }
 }
