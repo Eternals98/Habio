@@ -32,7 +32,7 @@ void main() {
       'periodStart': '2026-03-10',
       'diedAt': Timestamp.fromDate(diedAt),
     });
-    expect(datasource.earnedBy, [null]);
+    expect(datasource.missions, [null]);
   });
 
   test(

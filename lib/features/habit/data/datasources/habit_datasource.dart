@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:per_habit/features/habit/data/models/habit_model.dart';
+import 'package:per_habit/features/missions/data/missions_datasource.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
 
 abstract class HabitDatasource {
   Future<void> createHabit(HabitModel habit);
@@ -8,7 +10,7 @@ abstract class HabitDatasource {
     String habitId,
     String roomId,
     Map<String, dynamic> fields, {
-    String? earnedBy,
+    MissionsDone? missions,
   });
   Future<bool> useCroqueta(
     String habitId,
@@ -57,7 +59,7 @@ class HabitDatasourceImpl implements HabitDatasource {
     String habitId,
     String roomId,
     Map<String, dynamic> fields, {
-    String? earnedBy,
+    MissionsDone? missions,
   }) async {
     final docRef = firestore
         .collection('rooms')
@@ -65,18 +67,14 @@ class HabitDatasourceImpl implements HabitDatasource {
         .collection('habits')
         .doc(habitId);
 
-    if (earnedBy == null) {
+    if (missions == null) {
       await docRef.update(fields);
       return;
     }
 
-    // Un lote funciona sin conexión y guarda los dos o ninguno.
-    final batch =
-        firestore.batch()
-          ..update(docRef, fields)
-          ..set(firestore.collection('users').doc(earnedBy), {
-            'croquetasEspeciales': FieldValue.increment(1),
-          }, SetOptions(merge: true));
+    // Un lote funciona sin conexión y guarda todo o nada.
+    final batch = firestore.batch()..update(docRef, fields);
+    MissionsDatasource.addToBatch(firestore, batch, missions);
     await batch.commit();
   }
 

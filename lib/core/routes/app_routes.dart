@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:per_habit/core/config/present/screens/admin_screen.dart';
 import 'package:per_habit/core/routes/go_router_refresh.dart';
 import 'package:per_habit/features/inventary/presentation/screens/inventary_screen.dart';
+import 'package:per_habit/features/missions/presentation/screens/missions_screen.dart';
 import 'package:per_habit/features/navigation/presentation/screens/navigation_shell.dart';
 import 'package:per_habit/features/room/presentation/screens/room_detail_screen.dart';
 import 'package:per_habit/features/splash/splash_screen.dart';
@@ -90,6 +91,11 @@ class AppRouter {
           final roomId = state.pathParameters['id']!;
           return RoomDetailsScreen(roomId: roomId);
         },
+      ),
+      GoRoute(
+        path: '/missions',
+        name: 'missions',
+        builder: (_, __) => const MissionsScreen(),
       ),
       GoRoute(
         path: '/store',

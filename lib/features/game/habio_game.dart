@@ -9,14 +9,19 @@ class HabioGame extends FlameGame {
   final String roomId;
   final List<Habit> initialHabits;
 
-  final void Function(Habit habit, {bool earnedCroqueta, bool diedAtOnly})?
+  /// Con `markedAt`, el guardado es por marcar el hábito en ese momento.
+  final void Function(Habit habit, {DateTime? markedAt, bool diedAtOnly})?
   onSaveProgress;
+
+  /// Recibe el id de la misión que se acaba de hacer en la sala.
+  final void Function(String id)? onMission;
   final void Function(HabitPetComponent pet)? onDeadPetTap;
 
   HabioGame({
     required this.roomId,
     this.initialHabits = const [],
     this.onSaveProgress,
+    this.onMission,
     this.onDeadPetTap,
   });
 

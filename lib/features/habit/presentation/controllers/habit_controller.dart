@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:per_habit/features/habit/application/habit.services.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/domain/reposotories/habit_repository.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
 
 import 'package:per_habit/core/config/providers/config_provider.dart';
 import 'package:per_habit/core/config/helpers/status_helper.dart';
@@ -91,10 +92,10 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
 
   Future<void> updateProgress(
     Habit habit, {
-    String? earnedBy,
+    MissionsDone? missions,
     bool diedAtOnly = false,
   }) async {
-    await _updateProgress(habit, earnedBy: earnedBy, diedAtOnly: diedAtOnly);
+    await _updateProgress(habit, missions: missions, diedAtOnly: diedAtOnly);
   }
 
   Future<bool> useCroqueta(Habit habit, String uid) {

@@ -103,8 +103,8 @@ class _DeadPetDialogState extends ConsumerState<DeadPetDialog> {
               Text(
                 count > 0
                     ? 'Usa una para revivirla.'
-                    : 'Para ganar una, cumple ${PeriodTracker.croquetaStreak} '
-                        'metas seguidas con otro hábito.',
+                    : 'Para ganar una, cumple alguna meta en 5 días distintos '
+                        'de la misma semana y recógela en Misiones.',
               ),
           ],
         ],

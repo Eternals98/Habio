@@ -144,11 +144,11 @@ class HabitPetComponent extends PositionComponent
     _period.diedAt == null,
   );
 
-  void _saveProgress({bool earnedCroqueta = false, bool diedAtOnly = false}) {
+  void _saveProgress({DateTime? markedAt, bool diedAtOnly = false}) {
     _lastSaved = _progressState;
     gameRef.onSaveProgress?.call(
       currentHabit,
-      earnedCroqueta: earnedCroqueta,
+      markedAt: markedAt,
       diedAtOnly: diedAtOnly,
     );
   }
@@ -236,7 +236,7 @@ class HabitPetComponent extends PositionComponent
     final now = DateTime.now();
     _checkPeriod(now);
     if (!_period.addCompletion(now)) return;
-    _saveProgress(earnedCroqueta: _period.earnedCroqueta);
+    _saveProgress(markedAt: now);
     _applyStatusFromFail();
     _celebrate();
     _say('onComplete');
@@ -447,6 +447,7 @@ class HabitPetComponent extends PositionComponent
 
   @override
   void onTapUp(TapUpEvent event) {
+    gameRef.onMission?.call('pet');
     if (_period.isDead) {
       gameRef.onDeadPetTap?.call(this);
       return;
@@ -454,7 +455,6 @@ class HabitPetComponent extends PositionComponent
 
     final ctx = gameRef.buildContext;
     if (ctx == null) return;
-    final goalsLeft = _period.goalsToCroqueta;
 
     showDialog(
       context: ctx,
@@ -474,12 +474,6 @@ class HabitPetComponent extends PositionComponent
                   '(${frequencyPeriod == 'week' ? 'semana' : 'día'})',
                 ),
                 Text('Racha: ${_period.streak}'),
-                Text(
-                  goalsLeft == 1
-                      ? 'Próxima croqueta especial: falta 1 meta seguida'
-                      : 'Próxima croqueta especial: faltan $goalsLeft metas '
-                          'seguidas',
-                ),
                 if (_period.isGoalMet)
                   const Text('La meta de este periodo ya está cumplida'),
               ],
@@ -521,6 +515,7 @@ class HabitPetComponent extends PositionComponent
   void onDragStart(DragStartEvent event) {
     super.onDragStart(event);
     _isDragging = true;
+    if (!_period.isDead) gameRef.onMission?.call('carry');
     if (_visual.current != PetAnim.dead) {
       _visual.current = PetAnim.carryAir;
     }

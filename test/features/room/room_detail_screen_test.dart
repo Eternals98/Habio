@@ -29,6 +29,9 @@ import 'package:per_habit/features/inventary/domain/entities/inventory.dart';
 import 'package:per_habit/features/inventary/domain/repositories/inventary_repository.dart';
 import 'package:per_habit/features/inventary/presentation/controllers/inventary_provider.dart';
 import 'package:per_habit/features/inventary/presentation/screens/inventary_screen.dart';
+import 'package:per_habit/features/missions/data/missions_datasource.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
+import 'package:per_habit/features/missions/presentation/controllers/missions_provider.dart';
 import 'package:per_habit/features/room/domain/entities/room.dart';
 import 'package:per_habit/features/room/domain/repositories/room_repository.dart';
 import 'package:per_habit/features/room/presentation/controllers/room_providers.dart';
@@ -40,6 +43,7 @@ import 'package:per_habit/features/user/presentation/controllers/user_provider.d
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../fake_firestore.dart';
 import '../habit/fake_habit_datasource.dart';
 
 class _FakeAuth extends Fake implements AuthRepository {
@@ -67,21 +71,28 @@ class _FakeInventory extends Fake implements InventarioRepository {
 
 class _FakeRooms extends Fake implements RoomRepository {
   @override
-  Future<Room> getRoomById(String roomId) async => Room(
-    id: roomId,
-    name: 'Sala',
-    ownerId: 'u1',
-    members: const [],
-    createdAt: DateTime(2024),
-    shared: false,
-    order: 0,
-  );
+  Stream<List<Room>> watchUserRooms(String userId) => Stream.value([]);
+
+  @override
+  Future<Room> getRoomById(String roomId) async {
+    await Future.delayed(const Duration(milliseconds: 150)); // la red
+    return Room(
+      id: roomId,
+      name: 'Sala',
+      ownerId: 'u1',
+      members: const [],
+      createdAt: DateTime(2024),
+      shared: false,
+      order: 0,
+    );
+  }
 }
 
 void main() {
   const channel = MethodChannel('dexterous.com/flutter/local_notifications');
   final notificationCalls = <String>[];
   late FakeHabitDatasource datasource;
+  late FakeFirestore db; // solo las misiones
   late _FakeAuth auth;
   late _FakeUsers users;
   late List<String> petTypes;
@@ -92,6 +103,7 @@ void main() {
     tz.setLocalLocation(tz.UTC);
     notificationCalls.clear();
     datasource = FakeHabitDatasource();
+    db = FakeFirestore();
     auth = _FakeAuth();
     users = _FakeUsers();
     petTypes = [];
@@ -130,6 +142,7 @@ void main() {
   Widget app(Widget home) => ProviderScope(
     overrides: [
       habitDatasourceProvider.overrideWithValue(datasource),
+      missionsDatasourceProvider.overrideWithValue(MissionsDatasource(db)),
       roomRepositoryProvider.overrideWithValue(_FakeRooms()),
       authRepositoryProvider.overrideWithValue(auth),
       userRepositoryProvider.overrideWithValue(users),
@@ -404,37 +417,86 @@ void main() {
     expect(notificationCalls, contains('zonedSchedule'));
   }
 
-  testWidgets('con la racha 7 se guarda la croqueta con el progreso y avisa', (
-    tester,
-  ) async {
+  String missionsDoc() =>
+      'users/ana/missions/${missionDayDoc(DateTime.now())}';
+
+  /// Las misiones anotadas aparte del progreso, una por cada guardado.
+  List<String> savedMissions() {
+    final done = db.docs[missionsDoc()]?['done'] as List? ?? [];
+    return [...done.cast<String>().skip(done.length - db.batches.length)];
+  }
+
+  testWidgets('marcar manda las misiones con el progreso', (tester) async {
     datasource.server = () => Completer<void>().future; // sin conexión
-    await openRoom(tester, [testHabit(streak: 6)]);
-    await tapPet(tester);
-    expect(
-      find.text('Próxima croqueta especial: falta 1 meta seguida'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Completar ahora'));
+    await openRoom(tester, [testHabit(streak: 2)]);
+    await complete(tester);
     await settle(tester);
 
     expect(datasource.progressWrites, hasLength(1));
-    expect(lastWrite()['streak'], 7);
-    expect(datasource.earnedBy, ['ana']);
-    expect(find.text('¡Ganaste una croqueta especial!'), findsOneWidget);
+    final missions = datasource.missions.single!;
+    expect(missions.uid, 'ana');
+    expect(missions.ids, containsAll(['mark', 'goal', 'streak']));
+    // Van en el lote del progreso: aparte solo se anotan las de la sala.
+    expect(savedMissions(), ['visit', 'pet']);
+    expect(find.textContaining('croqueta'), findsNothing);
   });
 
-  testWidgets('completar sin ganar no toca al usuario', (tester) async {
-    await openRoom(tester, [testHabit(streak: 3)]);
-    await tapPet(tester);
-    expect(
-      find.text('Próxima croqueta especial: faltan 4 metas seguidas'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Completar ahora'));
+  testWidgets('lo que ya está anotado hoy no se guarda otra vez', (
+    tester,
+  ) async {
+    db.docs[missionsDoc()] = {
+      'done': ['mark', 'visit'],
+    };
+    await openRoom(tester, [testHabit(frequencyCount: 3)]);
+    await complete(tester);
     await settle(tester);
 
-    expect(datasource.earnedBy, [null]);
-    expect(find.text('¡Ganaste una croqueta especial!'), findsNothing);
+    expect(datasource.progressWrites, hasLength(1));
+    expect(datasource.missions, [null]);
+
+    await tapPet(tester);
+    await tester.tap(find.text('Cerrar'));
+    await settle(tester);
+    expect(savedMissions(), ['pet']);
+  });
+
+  testWidgets('arrastrar cuenta una vez, y solo si la mascota vive', (
+    tester,
+  ) async {
+    Future<void> drag() async {
+      final origin = tester.getTopLeft(find.byType(GameWidget<HabioGame>));
+      final position = pets(tester).single.position;
+      await tester.timedDragFrom(
+        origin + Offset(position.x, position.y),
+        const Offset(60, -60),
+        const Duration(milliseconds: 300),
+      );
+      await settle(tester);
+    }
+
+    await openRoom(tester, [deadHabit()]);
+    await drag();
+    expect(savedMissions(), ['visit']);
+
+    await emit(tester, [testHabit()]);
+    await drag();
+    await drag();
+    expect(savedMissions(), ['visit', 'carry']);
+  });
+
+  testWidgets('tocar a una muerta cuenta, y un fallo al anotar no molesta', (
+    tester,
+  ) async {
+    await openRoom(tester, [deadHabit()]);
+    db.error = Exception('permission-denied');
+    await tapPet(tester);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(find.text('Cerrar'));
+    await settle(tester);
+
+    db.error = null;
+    await tapPet(tester);
+    expect(savedMissions(), ['visit', 'pet']);
   });
 
   testWidgets('con croquetas, un doble toque usa una y revive en la sala', (
@@ -526,7 +588,10 @@ void main() {
     expect(find.text('Te quedan 23 h 9 min para revivirla.'), findsOneWidget);
     expect(find.text('Croquetas especiales: 0'), findsOneWidget);
     expect(
-      find.text('Para ganar una, cumple 7 metas seguidas con otro hábito.'),
+      find.text(
+        'Para ganar una, cumple alguna meta en 5 días distintos de la misma '
+        'semana y recógela en Misiones.',
+      ),
       findsOneWidget,
     );
     expect(find.byType(ElevatedButton), findsNothing);

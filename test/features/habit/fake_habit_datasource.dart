@@ -5,13 +5,14 @@ import 'package:per_habit/features/habit/data/datasources/habit_datasource.dart'
 import 'package:per_habit/features/habit/data/mappers/habit_mapper.dart';
 import 'package:per_habit/features/habit/data/models/habit_model.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
 
 class FakeHabitDatasource implements HabitDatasource {
   final snapshots = StreamController<List<HabitModel>>.broadcast();
   final progressWrites = <(String, String, Map<String, dynamic>)>[];
 
-  /// Quién gana una croqueta en cada guardado de [progressWrites].
-  final earnedBy = <String?>[];
+  /// Misiones hechas en cada guardado de [progressWrites].
+  final missions = <MissionsDone?>[];
   final croquetaUses = <(String, Map<String, dynamic>?)>[];
   final adoptions = <Map<String, dynamic>?>[];
   final fullWrites = <HabitModel>[];
@@ -36,10 +37,10 @@ class FakeHabitDatasource implements HabitDatasource {
     String habitId,
     String roomId,
     Map<String, dynamic> fields, {
-    String? earnedBy,
+    MissionsDone? missions,
   }) {
     progressWrites.add((habitId, roomId, fields));
-    this.earnedBy.add(earnedBy);
+    this.missions.add(missions);
     return server();
   }
 

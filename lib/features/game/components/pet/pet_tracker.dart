@@ -7,7 +7,6 @@ enum PeriodChange { none, started, completed, missed, deathDated }
 
 class PeriodTracker {
   static const int maxFails = 3;
-  static const int croquetaStreak = 7; // metas seguidas por croqueta
   static const Duration reviveWindow = Duration(hours: 24); // para revivirla
 
   final String frequencyPeriod; // 'day' | 'week'
@@ -19,9 +18,6 @@ class PeriodTracker {
   DateTime? lastCompletedDate; // última vez que se cumplió la meta
   String? periodStart; // yyyy-MM-dd, primer día del periodo de doneInPeriod
   DateTime? diedAt; // cuándo se registró la muerte
-
-  /// Si la última marca ganó una croqueta especial.
-  bool earnedCroqueta = false;
 
   PeriodTracker({
     required this.frequencyPeriod,
@@ -58,9 +54,6 @@ class PeriodTracker {
   bool get isDead => failCount >= maxFails;
   bool get isGoalMet => doneInPeriod >= frequencyCount;
 
-  /// Metas seguidas que faltan para la próxima croqueta especial.
-  int get goalsToCroqueta => croquetaStreak - streak % croquetaStreak;
-
   /// Primer día (yyyy-MM-dd) del periodo al que pertenece [date].
   static String periodStartOf(DateTime date, String frequencyPeriod) =>
       _startDay(date, frequencyPeriod).toIso8601String().substring(0, 10);
@@ -78,7 +71,6 @@ class PeriodTracker {
 
   /// Suma una vez. Devuelve false si no cambió nada (muerta o meta cumplida).
   bool addCompletion(DateTime now) {
-    earnedCroqueta = false;
     if (isDead || isGoalMet) return false;
     doneInPeriod++;
     if (isGoalMet) {
@@ -89,7 +81,6 @@ class PeriodTracker {
           periodStartOf(last, frequencyPeriod) !=
               periodStartOf(now, frequencyPeriod)) {
         streak++;
-        earnedCroqueta = streak % croquetaStreak == 0;
       }
       lastCompletedDate = now;
     }

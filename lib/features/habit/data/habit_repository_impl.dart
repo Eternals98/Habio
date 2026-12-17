@@ -2,6 +2,7 @@
 import 'package:per_habit/features/habit/data/datasources/habit_datasource.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/domain/reposotories/habit_repository.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
 
 import 'mappers/habit_mapper.dart';
 
@@ -25,7 +26,7 @@ class HabitRepositoryImpl implements HabitRepository {
   @override
   Future<void> updateProgress(
     Habit habit, {
-    String? earnedBy,
+    MissionsDone? missions,
     bool diedAtOnly = false,
   }) async {
     final model = HabitMapper.toModel(habit);
@@ -33,7 +34,7 @@ class HabitRepositoryImpl implements HabitRepository {
       habit.id,
       habit.roomId,
       diedAtOnly ? model.toDiedAtMap() : model.toProgressMap(),
-      earnedBy: earnedBy,
+      missions: missions,
     );
   }
 

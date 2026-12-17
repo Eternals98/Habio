@@ -1,13 +1,14 @@
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
 
 abstract class HabitRepository {
   Future<void> createHabit(Habit habit);
   Future<void> updateHabit(Habit habit);
-  /// Con [earnedBy], ese usuario gana una croqueta especial a la vez.
+  /// Con [missions], anota esas misiones a la vez.
   /// Con [diedAtOnly] guarda solo la fecha de la muerte.
   Future<void> updateProgress(
     Habit habit, {
-    String? earnedBy,
+    MissionsDone? missions,
     bool diedAtOnly = false,
   });
 
