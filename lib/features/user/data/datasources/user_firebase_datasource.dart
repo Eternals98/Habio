@@ -15,6 +15,12 @@ class UserFirestoreDatasource {
   }
 
   Future<void> updateUser(UserProfileModel user) async {
-    await _usersRef.doc(user.id).update(user.toMap());
+    // El inventario y los puntos los guardan la tienda y la ruleta: aquí se
+    // pisarían con valores viejos.
+    final fields =
+        user.toMap()
+          ..remove('inventario')
+          ..remove('habipoints');
+    await _usersRef.doc(user.id).update(fields);
   }
 }

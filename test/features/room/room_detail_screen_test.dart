@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:per_habit/core/config/providers/config_provider.dart';
+import 'package:per_habit/features/auth/domain/entities/auth_user.dart';
 import 'package:per_habit/features/auth/domain/repositories/auth_repository.dart';
 import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
 import 'package:per_habit/features/game/components/game_components.dart';
@@ -29,7 +30,10 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../habit/fake_habit_datasource.dart';
 
-class _FakeAuth extends Fake implements AuthRepository {}
+class _FakeAuth extends Fake implements AuthRepository {
+  @override
+  Stream<AuthUser?> authStateChanges() => Stream.value(null);
+}
 
 class _FakeUsers extends Fake implements UserRepository {}
 

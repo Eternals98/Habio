@@ -6,40 +6,57 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:per_habit/core/theme/app_colors.dart';
 import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
 
-class RegisterForm extends ConsumerWidget {
+class RegisterForm extends ConsumerStatefulWidget {
   const RegisterForm({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authControllerProvider);
-    final authController = ref.read(authControllerProvider.notifier);
+  ConsumerState<RegisterForm> createState() => _RegisterFormState();
+}
 
-    final emailController = TextEditingController();
-    final passwordController = TextEditingController();
-    final confirmController = TextEditingController();
+class _RegisterFormState extends ConsumerState<RegisterForm> {
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final confirmController = TextEditingController();
 
-    final emailFocus = FocusNode();
-    final passwordFocus = FocusNode();
-    final confirmFocus = FocusNode();
+  final emailFocus = FocusNode();
+  final passwordFocus = FocusNode();
+  final confirmFocus = FocusNode();
 
-    final formKey = GlobalKey<FormState>();
+  final formKey = GlobalKey<FormState>();
+  String? _error;
 
-    Future<void> handleRegister() async {
-      if (!formKey.currentState!.validate()) return;
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    confirmController.dispose();
+    emailFocus.dispose();
+    passwordFocus.dispose();
+    confirmFocus.dispose();
+    super.dispose();
+  }
 
-      final email = emailController.text.trim();
-      final password = passwordController.text.trim();
+  Future<void> handleRegister() async {
+    if (!formKey.currentState!.validate()) return;
 
-      await authController.register(email, password);
-      final user = ref.read(authControllerProvider).user;
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
 
-      if (user != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Registro exitoso. Inicia sesión.')),
-        );
-        context.go('/login');
-      }
+    setState(() => _error = null);
+    await ref.read(authControllerProvider.notifier).register(email, password);
+    if (!mounted) return;
+
+    final error = ref.read(authControllerProvider).error;
+    if (error == null) {
+      context.goNamed('home');
+    } else {
+      setState(() => _error = error);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
 
     return Form(
       key: formKey,
@@ -169,6 +186,10 @@ class RegisterForm extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
 
+          if (_error != null) ...[
+            Text(_error!, style: const TextStyle(color: Colors.red)),
+            const SizedBox(height: 12),
+          ],
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(

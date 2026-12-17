@@ -1,3 +1,5 @@
+import 'package:per_habit/features/inventary/data/models/inventory_model.dart';
+
 import '../../domain/entities/user_profile.dart';
 import '../models/user_profile_model.dart';
 
@@ -23,6 +25,8 @@ class UserProfileMapper {
       photoUrl: entity.photoUrl,
       onboardingCompleted: entity.onboardingCompleted,
       habipoints: entity.habipoints,
+      // `toMap` exige un InventarioModel; sin él no se crea ningún perfil.
+      inventario: InventarioModel(userId: entity.id),
     );
   }
 }

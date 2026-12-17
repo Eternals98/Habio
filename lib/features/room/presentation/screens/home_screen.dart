@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
 import 'package:per_habit/features/navigation/presentation/widgets/app_bar_actions.dart';
+import 'package:per_habit/features/room/domain/entities/room.dart';
 import 'package:per_habit/features/room/presentation/controllers/room_providers.dart';
 import 'package:per_habit/features/room/presentation/screens/spin_wheel_dialog.dart';
 import 'package:per_habit/features/room/presentation/widgets/create_room_dialog.dart';
@@ -33,7 +34,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
-    final roomsAsync = ref.watch(roomStreamProvider(user?.uid ?? ''));
+    final roomsAsync =
+        user == null
+            ? const AsyncValue<List<Room>>.loading()
+            : ref.watch(roomStreamProvider(user.uid));
     final userState = ref.watch(userControllerProvider);
 
     return Scaffold(

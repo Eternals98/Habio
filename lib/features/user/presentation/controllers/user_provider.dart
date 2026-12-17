@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
 import 'package:per_habit/features/user/application/get_user_profile_use_case.dart';
 import 'package:per_habit/features/user/application/update_user_profile_use_case.dart';
 import 'package:per_habit/features/user/data/datasources/user_firebase_datasource.dart';
@@ -31,11 +32,17 @@ final updateUserProfileUseCaseProvider = Provider<UpdateUserProfileUseCase>((ref
   return UpdateUserProfileUseCase(repository);
 });
 
-/// Controlador del perfil de usuario
+/// Controlador del perfil de usuario. Se recrea al cambiar de usuario y al
+/// terminar el registro.
 final userControllerProvider =
     StateNotifierProvider<UserController, UserState>((ref) {
+  final (uid, authLoading) = ref.watch(
+    authControllerProvider.select((auth) => (auth.user?.uid, auth.loading)),
+  );
   return UserController(
     getUserProfile: ref.watch(getUserProfileUseCaseProvider),
     updateUserProfile: ref.watch(updateUserProfileUseCaseProvider),
+    uid: uid,
+    authLoading: authLoading,
   );
 });

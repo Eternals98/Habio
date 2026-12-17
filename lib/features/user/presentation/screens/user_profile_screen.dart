@@ -20,7 +20,14 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     final authState = ref.watch(authControllerProvider);
 
     if (authState.user == null) {
-      return const Scaffold(body: Center(child: Text('Sesión no iniciada')));
+      return Scaffold(
+        body: Center(
+          child:
+              authState.loading
+                  ? const CircularProgressIndicator()
+                  : const Text('Sesión no iniciada'),
+        ),
+      );
     }
 
     return Scaffold(

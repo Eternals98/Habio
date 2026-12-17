@@ -108,8 +108,11 @@ class AppRouter {
                 return userState.when(
                   data: (userProfile) {
                     if (userProfile == null) {
-                      // Si perfil no existe por alguna razón, mandamos al login
-                      return const LoginScreen();
+                      return const NavigationShell(
+                        child: Scaffold(
+                          body: Center(child: Text('Perfil no encontrado')),
+                        ),
+                      );
                     }
                     // Pasamos el inventario al widget que lo necesita
                     return NavigationShell(child: InventaryScreen());

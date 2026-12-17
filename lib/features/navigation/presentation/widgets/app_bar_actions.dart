@@ -101,9 +101,9 @@ class AppBarActions extends ConsumerWidget {
         ),
         IconButton(
           icon: const Icon(Icons.logout),
-          onPressed: () {
-            ref.read(authControllerProvider.notifier).logout();
-            context.go('/login');
+          onPressed: () async {
+            await ref.read(authControllerProvider.notifier).logout();
+            if (context.mounted) context.go('/login');
           },
         ),
       ],
