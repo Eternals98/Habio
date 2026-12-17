@@ -22,6 +22,8 @@ class HabitMapper {
       tempStatus: model.tempStatus,
       streak: model.streak,
       lastCompletedDate: model.lastCompletedDate,
+      failCount: model.failCount,
+      periodStart: model.periodStart,
       roomId: model.roomId,
       createdAt: model.createdAt,
 
@@ -61,6 +63,8 @@ class HabitMapper {
       tempStatus: tempStatus,
       streak: entity.streak,
       lastCompletedDate: entity.lastCompletedDate,
+      failCount: entity.failCount,
+      periodStart: entity.periodStart,
       roomId: entity.roomId,
       createdAt: entity.createdAt,
       frequencyCount: entity.frequencyCount,

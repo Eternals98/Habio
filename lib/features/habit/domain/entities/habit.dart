@@ -16,7 +16,9 @@ class Habit {
   final String baseStatus;
   final String? tempStatus;
   final int streak;
-  final DateTime? lastCompletedDate;
+  final DateTime? lastCompletedDate; // última vez que se cumplió la meta
+  final int failCount; // 0..3; con 3 la mascota está muerta
+  final String? periodStart; // yyyy-MM-dd, primer día del periodo de progress
   final String roomId;
   final DateTime createdAt;
 
@@ -40,10 +42,59 @@ class Habit {
     required this.tempStatus,
     required this.streak,
     required this.lastCompletedDate,
+    required this.failCount,
+    required this.periodStart,
     required this.roomId,
     required this.createdAt,
     required this.frequencyCount,
     required this.scheduleTimes,
     required this.frequencyPeriod, // ✅ era var; ahora String
   });
+
+  Habit copyWith({
+    String? name,
+    String? petType,
+    String? personalityId,
+    int? goal,
+    int? progress,
+    int? life,
+    int? points,
+    int? level,
+    int? experience,
+    String? baseStatus,
+    String? tempStatus,
+    int? streak,
+    DateTime? lastCompletedDate,
+    int? failCount,
+    String? periodStart,
+    String? roomId,
+    DateTime? createdAt,
+    int? frequencyCount,
+    List<String>? scheduleTimes,
+    String? frequencyPeriod,
+  }) {
+    return Habit(
+      id: id,
+      name: name ?? this.name,
+      petType: petType ?? this.petType,
+      personalityId: personalityId ?? this.personalityId,
+      goal: goal ?? this.goal,
+      progress: progress ?? this.progress,
+      life: life ?? this.life,
+      points: points ?? this.points,
+      level: level ?? this.level,
+      experience: experience ?? this.experience,
+      baseStatus: baseStatus ?? this.baseStatus,
+      tempStatus: tempStatus ?? this.tempStatus,
+      streak: streak ?? this.streak,
+      lastCompletedDate: lastCompletedDate ?? this.lastCompletedDate,
+      failCount: failCount ?? this.failCount,
+      periodStart: periodStart ?? this.periodStart,
+      roomId: roomId ?? this.roomId,
+      createdAt: createdAt ?? this.createdAt,
+      frequencyCount: frequencyCount ?? this.frequencyCount,
+      scheduleTimes: scheduleTimes ?? this.scheduleTimes,
+      frequencyPeriod: frequencyPeriod ?? this.frequencyPeriod,
+    );
+  }
 }

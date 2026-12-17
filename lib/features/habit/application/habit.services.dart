@@ -30,27 +30,7 @@ class AddExperienceToHabitUseCase {
         isFirstUseOfPetType: isFirstUseOfPetType,
       );
     } else {
-      final updated = Habit(
-        id: habit.id,
-        name: habit.name,
-        petType: habit.petType,
-        goal: habit.goal,
-        progress: habit.progress,
-        personalityId: habit.personalityId,
-        life: habit.life,
-        points: habit.points,
-        level: habit.level,
-        experience: newXP,
-        baseStatus: habit.baseStatus,
-        tempStatus: habit.tempStatus,
-        streak: habit.streak,
-        lastCompletedDate: habit.lastCompletedDate,
-        roomId: habit.roomId,
-        createdAt: habit.createdAt,
-        frequencyCount: habit.frequencyCount,
-        scheduleTimes: habit.scheduleTimes,
-        frequencyPeriod: habit.frequencyPeriod,
-      );
+      final updated = habit.copyWith(experience: newXP);
       await repository.updateHabit(updated);
     }
   }
@@ -78,26 +58,11 @@ class LevelUpHabitUseCase {
             ? rewardTable[newLevel - 1]
             : 0;
 
-    final updatedHabit = Habit(
-      id: habit.id,
-      name: habit.name,
-      petType: habit.petType,
-      goal: habit.goal,
-      progress: habit.progress,
-      personalityId: habit.personalityId,
-      life: habit.life,
+    final updatedHabit = habit.copyWith(
       points: habit.points + reward,
       level: newLevel,
       experience: 0,
-      baseStatus: habit.baseStatus,
       tempStatus: "excited",
-      streak: habit.streak,
-      lastCompletedDate: habit.lastCompletedDate,
-      roomId: habit.roomId,
-      createdAt: habit.createdAt,
-      frequencyCount: habit.frequencyCount,
-      scheduleTimes: habit.scheduleTimes,
-      frequencyPeriod: habit.frequencyPeriod,
     );
 
     await repository.updateHabit(updatedHabit);
@@ -127,6 +92,8 @@ class ClearTempStatusUseCase {
         tempStatus: null,
         streak: habit.streak,
         lastCompletedDate: habit.lastCompletedDate,
+        failCount: habit.failCount,
+        periodStart: habit.periodStart,
         roomId: habit.roomId,
         createdAt: habit.createdAt,
         frequencyCount: habit.frequencyCount,
@@ -179,6 +146,16 @@ class UpdateHabitUseCase {
   }
 }
 
+class UpdateHabitProgressUseCase {
+  final HabitRepository repository;
+
+  UpdateHabitProgressUseCase(this.repository);
+
+  Future<void> call(Habit habit) async {
+    await repository.updateProgress(habit);
+  }
+}
+
 class UpdatePetStatusUseCase {
   final HabitRepository repository;
 
@@ -191,27 +168,7 @@ class UpdatePetStatusUseCase {
     );
 
     if (newBaseStatus != habit.baseStatus) {
-      final updated = Habit(
-        id: habit.id,
-        name: habit.name,
-        petType: habit.petType,
-        goal: habit.goal,
-        progress: habit.progress,
-        personalityId: habit.personalityId,
-        life: habit.life,
-        points: habit.points,
-        level: habit.level,
-        experience: habit.experience,
-        baseStatus: newBaseStatus,
-        tempStatus: habit.tempStatus,
-        streak: habit.streak,
-        lastCompletedDate: habit.lastCompletedDate,
-        roomId: habit.roomId,
-        createdAt: habit.createdAt,
-        frequencyCount: habit.frequencyCount,
-        scheduleTimes: habit.scheduleTimes,
-        frequencyPeriod: habit.frequencyPeriod,
-      );
+      final updated = habit.copyWith(baseStatus: newBaseStatus);
 
       await repository.updateHabit(updated);
     }
