@@ -26,13 +26,13 @@ class HabitRepositoryImpl implements HabitRepository {
   Future<void> updateProgress(
     Habit habit, {
     String? earnedBy,
-    bool rescueOnly = false,
+    bool diedAtOnly = false,
   }) async {
     final model = HabitMapper.toModel(habit);
     await remoteDatasource.updateProgress(
       habit.id,
       habit.roomId,
-      rescueOnly ? model.toRescueMap() : model.toProgressMap(),
+      diedAtOnly ? model.toDiedAtMap() : model.toProgressMap(),
       earnedBy: earnedBy,
     );
   }
@@ -48,6 +48,16 @@ class HabitRepositoryImpl implements HabitRepository {
       return revived == null
           ? null
           : HabitMapper.toModel(revived).toProgressMap();
+    });
+  }
+
+  @override
+  Future<bool> adoptPet(Habit habit, Habit? Function(Habit current) adopt) {
+    return remoteDatasource.adoptPet(habit.id, habit.roomId, (model) {
+      final adopted = adopt(HabitMapper.toEntity(model));
+      return adopted == null
+          ? null
+          : HabitMapper.toModel(adopted).toAdoptionMap();
     });
   }
 

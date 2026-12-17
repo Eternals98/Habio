@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:per_habit/core/config/models/pet_type_model.dart';
 import 'package:per_habit/core/config/providers/config_provider.dart';
 import 'package:per_habit/features/auth/domain/entities/auth_user.dart';
 import 'package:per_habit/features/auth/domain/repositories/auth_repository.dart';
@@ -18,9 +19,12 @@ import 'package:per_habit/features/game/components/pet/pet_anim.dart';
 import 'package:per_habit/features/game/components/pet/pet_tracker.dart';
 import 'package:per_habit/features/game/habio_game.dart';
 import 'package:per_habit/features/game/widgets/speech_bubble_component.dart';
+import 'package:per_habit/features/habit/data/mappers/habit_mapper.dart';
+import 'package:per_habit/features/habit/data/models/habit_model.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/presentation/controllers/habit_provider.dart';
 import 'package:per_habit/features/habit/presentation/screens/edit_habit_screen.dart';
+import 'package:per_habit/features/inventary/data/models/items_model.dart';
 import 'package:per_habit/features/inventary/domain/entities/inventory.dart';
 import 'package:per_habit/features/inventary/domain/repositories/inventary_repository.dart';
 import 'package:per_habit/features/inventary/presentation/controllers/inventary_provider.dart';
@@ -80,6 +84,8 @@ void main() {
   late FakeHabitDatasource datasource;
   late _FakeAuth auth;
   late _FakeUsers users;
+  late List<String> petTypes;
+  late List<(String, int)> inventory;
 
   setUp(() {
     tzdata.initializeTimeZones();
@@ -88,6 +94,8 @@ void main() {
     datasource = FakeHabitDatasource();
     auth = _FakeAuth();
     users = _FakeUsers();
+    petTypes = [];
+    inventory = [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           notificationCalls.add(call.method);
@@ -130,21 +138,47 @@ void main() {
         (ref, uid) => Stream.value(UserProfile.initial(id: uid, email: '')),
       ),
       userInventoryStreamProvider.overrideWith(
-        (ref, uid) => const Stream.empty(),
+        (ref, uid) => Stream.value([
+          for (final (id, cantidad) in inventory)
+            ItemModel(
+              id: id,
+              nombre: id,
+              descripcion: '',
+              icono: '',
+              cantidad: cantidad,
+              category: 'mascota',
+            ),
+        ]),
       ),
-      petTypesProvider.overrideWith((ref) async => []),
+      petTypesProvider.overrideWith(
+        (ref) async => [
+          for (final id in petTypes)
+            PetTypeModel.fromMap(id, {'name': id, 'image': ''}),
+        ],
+      ),
       personalitiesProvider.overrideWith((ref) async => []),
     ],
     child: MaterialApp(home: home),
   );
 
-  Future<void> openRoom(WidgetTester tester, List<Habit> habits) async {
+  Habit deadHabit({DateTime? diedAt}) => testHabit(
+    failCount: 3,
+    periodStart: daysAgo(9),
+    diedAt: diedAt ?? DateTime.now().subtract(const Duration(minutes: 50)),
+  );
+
+  Future<ui.Image> addImage(WidgetTester tester, String pet) async {
     final image = await tester.runAsync(() {
       final recorder = ui.PictureRecorder();
       Canvas(recorder).drawRect(const Rect.fromLTWH(0, 0, 16, 7), Paint());
       return recorder.endRecording().toImage(16, 7);
     });
-    Flame.images.add('pets/teddy_full.png', image!);
+    Flame.images.add('pets/${pet}_full.png', image!);
+    return image;
+  }
+
+  Future<void> openRoom(WidgetTester tester, List<Habit> habits) async {
+    await addImage(tester, 'teddy');
 
     await tester.pumpWidget(app(const RoomDetailsScreen(roomId: 'sala')));
     await emit(tester, habits);
@@ -250,7 +284,7 @@ void main() {
   testWidgets('la muerta se queda quieta, callada y no se edita ni completa', (
     tester,
   ) async {
-    await openRoom(tester, [testHabit(failCount: 3, periodStart: daysAgo(9))]);
+    await openRoom(tester, [deadHabit()]);
 
     final pet = pets(tester).single;
     final x = pet.position.x;
@@ -355,17 +389,13 @@ void main() {
     expect(datasource.fullWrites.single.periodStart, daysAgo(0));
   });
 
-  Habit deadHabit({int rescueDays = 0, String? rescueLastDay}) => testHabit(
-    failCount: 3,
-    periodStart: daysAgo(9),
-    rescueDays: rescueDays,
-    rescueLastDay: rescueLastDay,
-  );
-
   VoidCallback? onPressed(WidgetTester tester, String label) =>
       tester
           .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, label))
           .onPressed;
+
+  String bubble(HabitPetComponent pet) =>
+      pet.children.whereType<SpeechBubbleComponent>().single.text;
 
   void expectRevived(HabitPetComponent pet) {
     expect(pet.period.isDead, isFalse);
@@ -420,7 +450,7 @@ void main() {
 
     expect(find.text('Murió tras 3 periodos sin cumplir.'), findsOneWidget);
     expect(find.text('Croquetas especiales: 2'), findsOneWidget);
-    expect(find.text('Marcar hoy'), findsNothing);
+    expect(find.textContaining('Te quedan 23 h'), findsOneWidget);
     expect(find.text('Cerrar'), findsOneWidget);
 
     await tester.tap(find.text('Usar croqueta'));
@@ -436,8 +466,7 @@ void main() {
       'lastCompletedDate': Timestamp.fromDate(DateTime(2024, 5, 6, 7)),
       'failCount': 0,
       'periodStart': daysAgo(0),
-      'rescueDays': 0,
-      'rescueLastDay': null,
+      'diedAt': null,
     });
 
     server.complete();
@@ -486,143 +515,197 @@ void main() {
     );
   });
 
-  testWidgets('sin croquetas se marca la misión una vez al día', (
+  testWidgets('sin croquetas dice cuánto queda y cómo ganar una', (
     tester,
   ) async {
-    datasource.server = () => Completer<void>().future; // sin conexión
     await openRoom(tester, [deadHabit()]);
     await tapPet(tester);
 
+    expect(find.text('Murió tras 3 periodos sin cumplir.'), findsOneWidget);
+    // 50 min y unos segundos desde la muerte.
+    expect(find.text('Te quedan 23 h 9 min para revivirla.'), findsOneWidget);
     expect(find.text('Croquetas especiales: 0'), findsOneWidget);
-    expect(find.text('Usar croqueta'), findsNothing);
-    expect(find.text('Día 1 de 3'), findsOneWidget);
-    expect(find.text('Vuelve mañana'), findsNothing);
-
-    await tester.tap(find.text('Marcar hoy'));
-    await tester.tap(find.text('Marcar hoy'));
-    await settle(tester);
-
-    expect(datasource.progressWrites, hasLength(1));
-    expect(lastWrite(), {'rescueDays': 1, 'rescueLastDay': daysAgo(0)});
-    expect(find.text('¡Leer ha revivido!'), findsNothing);
-    expect(find.text('Día 1 de 3'), findsOneWidget);
-    expect(find.text('Vuelve mañana'), findsOneWidget);
-    expect(onPressed(tester, 'Marcar hoy'), isNull);
-
-    // El eco de Firestore no cambia ni guarda nada.
-    await emit(tester, [pets(tester).single.currentHabit]);
-    expect(datasource.progressWrites, hasLength(1));
+    expect(
+      find.text('Para ganar una, cumple 7 metas seguidas con otro hábito.'),
+      findsOneWidget,
+    );
+    expect(find.byType(ElevatedButton), findsNothing);
   });
 
-  testWidgets('ya marcado hoy: no se puede marcar, aunque haya croquetas', (
+  testWidgets('si el plazo vence con el diálogo abierto, no gasta y lo dice', (
     tester,
   ) async {
     users.croquetas['ana'] = Stream.value(1);
-    await openRoom(tester, [
-      deadHabit(rescueDays: 2, rescueLastDay: daysAgo(0)),
-    ]);
+    await openRoom(tester, [deadHabit()]);
     await tapPet(tester);
+    datasource.stored = deadHabit(diedAt: hoursAgo(24));
+    await emit(tester, [datasource.stored!]);
+    await tester.tap(find.text('Usar croqueta'));
+    await settle(tester);
 
-    expect(find.text('Día 2 de 3'), findsOneWidget);
-    expect(find.text('Vuelve mañana'), findsOneWidget);
-    expect(onPressed(tester, 'Marcar hoy'), isNull);
-    expect(onPressed(tester, 'Usar croqueta'), isNotNull);
+    expect(datasource.croquetaUses, [('ana', null)]);
+    expect(
+      find.text('No se gastó: se acabó el plazo para revivirla.'),
+      findsOneWidget,
+    );
+    expect(pets(tester).single.period.isDead, isTrue);
   });
 
-  // Días 2 y 3 marcados con la croqueta aún en curso.
-  for (final (rescueDays, revives) in [(1, false), (2, true)]) {
-    testWidgets('marcar el día ${rescueDays + 1} con la croqueta en curso', (
-      tester,
-    ) async {
-      users.croquetas['ana'] = Stream.value(1);
-      final dead = deadHabit(rescueDays: rescueDays, rescueLastDay: daysAgo(1));
-      final server = Completer<void>();
-      datasource
-        ..server = (() => server.future)
-        ..stored = dead;
-      await openRoom(tester, [dead]);
-      await tapPet(tester);
-      await tester.tap(find.text('Usar croqueta'));
-      await tester.pump();
-      await tester.tap(find.text('Cerrar'));
-      await settle(tester);
-      await tapPet(tester);
-      await tester.tap(find.text('Marcar hoy'));
-      await settle(tester);
-
-      expect(datasource.progressWrites, hasLength(1));
-      if (revives) {
-        expect(lastWrite()['failCount'], 0);
-        expect(find.text('¡Leer ha revivido!'), findsOneWidget);
-        // Se espera a que se vaya el aviso: la croqueta no debe repetirlo.
-        await tester.pump(const Duration(seconds: 5));
-        await settle(tester);
-      } else {
-        expect(lastWrite(), {'rescueDays': 2, 'rescueLastDay': daysAgo(0)});
-      }
-
-      server.complete();
-      await settle(tester);
-      expect(
-        find.text('¡Leer ha revivido!'),
-        revives ? findsNothing : findsOneWidget,
-      );
-    });
-  }
-
-  testWidgets('el tercer día revive, celebra una vez y vuelve a moverse', (
+  testWidgets('una muerta antigua recibe la fecha y no se guarda en bucle', (
     tester,
   ) async {
-    await openRoom(tester, [
-      deadHabit(rescueDays: 2, rescueLastDay: daysAgo(1)),
-    ]);
+    final old = testHabit(failCount: 3, periodStart: daysAgo(9));
+    datasource.server = () async {
+      if (datasource.progressWrites.length > 3) return; // corta el bucle
+      datasource.emit([old]);
+      throw Exception('permission-denied');
+    };
+    await openRoom(tester, [old]);
+
+    expect(datasource.progressWrites, hasLength(1));
+    expect(lastWrite().keys, ['diedAt']);
+    expect(lastWrite()['diedAt'], isA<Timestamp>());
+  });
+
+  testWidgets('si falla al guardar la muerte no reintenta en bucle', (
+    tester,
+  ) async {
+    final old = testHabit(periodStart: daysAgo(3));
+    datasource.server = () async {
+      if (datasource.progressWrites.length > 3) return; // corta el bucle
+      datasource.emit([old]);
+      throw Exception('permission-denied');
+    };
+    await openRoom(tester, [old]);
+
+    expect(datasource.progressWrites, hasLength(1));
+    expect(lastWrite()['failCount'], 3);
+    expect(lastWrite()['diedAt'], isA<Timestamp>());
+  });
+
+  testWidgets('pasado el plazo, un doble toque adopta una vez y se ve la '
+      'mascota nueva', (tester) async {
+    users.croquetas['ana'] = Stream.value(2);
+    petTypes = ['teddy', 'ducky', 'penguin'];
+    inventory = [('ducky', 1), ('penguin', 0)];
+    final duckyImage = await addImage(tester, 'ducky');
+    final server = Completer<void>();
+    final lost = deadHabit(diedAt: hoursAgo(24));
+    datasource
+      ..server = (() => server.future)
+      ..stored = lost;
+    await openRoom(tester, [lost]);
     await tapPet(tester);
-    expect(find.text('Día 3 de 3'), findsOneWidget);
-    final x = pets(tester).single.position.x;
-    await tester.tap(find.text('Marcar hoy'));
-    await tester.tap(find.text('Marcar hoy'), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      find.text('Se fue para siempre: pasaron las 24 horas para revivirla.'),
+      findsOneWidget,
+    );
+    expect(find.text('Usar croqueta'), findsNothing);
+    await tester.tap(find.text('Adoptar otra mascota'));
+    await settle(tester);
+
+    // Solo las que permite el formulario: las del inventario y teddy.
+    expect(find.byType(ChoiceChip), findsNWidgets(2));
+    expect(find.text('penguin'), findsNothing);
+    expect(onPressed(tester, 'Adoptar'), isNull);
+    await tester.tap(find.text('ducky'));
+    await tester.pump();
+    await tester.tap(find.text('Adoptar'));
+    await tester.tap(find.text('Adoptar'));
+    await tester.pump();
+    expect(onPressed(tester, 'Adoptando…'), isNull);
+
+    final fields = datasource.adoptions.single!;
+    expect(fields['petType'], 'ducky');
+    expect(fields['failCount'], 0);
+    server.complete();
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(datasource.croquetaUses, isEmpty);
+
+    final pet = pets(tester).single;
+    await emit(tester, [
+      HabitMapper.toEntity(
+        HabitModel.fromMap('h1', {
+          ...HabitMapper.toModel(lost).toMap(),
+          ...fields,
+        }),
+      ),
+    ]);
+    expect(pets(tester), [pet]);
+    expectRevived(pet);
+    expect(visual(pet).animation!.frames.first.sprite.image, duckyImage);
+    expect(pet.level, 1);
+    expect(datasource.progressWrites, isEmpty);
+  });
+
+  testWidgets('adoptar el mismo tipo saluda como mascota nueva', (
+    tester,
+  ) async {
+    await openRoom(tester, [deadHabit(diedAt: hoursAgo(24))]);
+    await emit(tester, [testHabit()]);
 
     final pet = pets(tester).single;
     expectRevived(pet);
-    expect(datasource.progressWrites, hasLength(1));
-    expect(lastWrite(), {
-      'progress': 0,
-      'streak': 0,
-      'lastCompletedDate': Timestamp.fromDate(DateTime(2024, 5, 6, 7)),
-      'failCount': 0,
-      'periodStart': daysAgo(0),
-      'rescueDays': 0,
-      'rescueLastDay': null,
-    });
-    expect(find.text('¡Leer ha revivido!'), findsOneWidget);
-    expect(pet.currentHabit.level, 4);
-    expect(pet.currentHabit.life, 70);
+    expect(bubble(pet), '¡Hola! ¿list@ para avanzar?');
+  });
 
-    for (var i = 0; i < 2; i++) {
-      await settle(tester);
-    }
-    expect(pet.position.x, isNot(x));
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.byType(RoomDetailsScreen), findsOneWidget);
+  testWidgets('si falla al adoptar avisa y no cambia nada', (tester) async {
+    petTypes = ['teddy'];
+    final lost = deadHabit(diedAt: hoursAgo(24));
+    datasource
+      ..server = (() async => throw Exception('unavailable'))
+      ..stored = lost;
+    await openRoom(tester, [lost]);
+    await tapPet(tester);
+    await tester.tap(find.text('Adoptar otra mascota'));
+    await settle(tester);
+    await tester.tap(find.text('teddy'));
+    await tester.pump();
+    await tester.tap(find.text('Adoptar'));
+    await settle(tester);
 
-    await emit(tester, [pet.currentHabit]);
-    expect(visual(pet).current, isNot(PetAnim.celebrate));
-    expect(datasource.progressWrites, hasLength(1));
+    expect(
+      find.text('No se pudo adoptar. Revisa tu conexión.'),
+      findsOneWidget,
+    );
+    expect(pets(tester).single.period.isDead, isTrue);
+  });
+
+  testWidgets('si otro ya adoptó, no cambia nada y lo dice', (tester) async {
+    petTypes = ['teddy'];
+    datasource.stored = testHabit();
+    await openRoom(tester, [deadHabit(diedAt: hoursAgo(24))]);
+    await tapPet(tester);
+    await tester.tap(find.text('Adoptar otra mascota'));
+    await settle(tester);
+    await tester.tap(find.text('teddy'));
+    await tester.pump();
+    await tester.tap(find.text('Adoptar'));
+    await settle(tester);
+
+    expect(datasource.adoptions, [null]);
+    expect(
+      find.text('No se cambió nada: esta mascota ya no está perdida.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('revive una sola vez si el cambio llega de otro dispositivo', (
     tester,
   ) async {
     await openRoom(tester, [deadHabit()]);
-    await emit(tester, [testHabit()]);
     final pet = pets(tester).single;
+    final x = pet.position.x;
+    await emit(tester, [testHabit()]);
     expectRevived(pet);
+    expect(bubble(pet), '¡He vuelto! Gracias por rescatarme 💛');
     expect(find.text('¡Leer ha revivido!'), findsNothing);
 
     await settle(tester);
     await settle(tester);
+    expect(pet.position.x, isNot(x));
     await emit(tester, [testHabit()]);
     expect(visual(pet).current, isNot(PetAnim.celebrate));
     expect(datasource.progressWrites, isEmpty);
@@ -658,19 +741,15 @@ void main() {
     expect(find.text('Cerrar'), findsOneWidget);
   });
 
-  testWidgets('editar conserva la misión', (tester) async {
+  testWidgets('editar conserva la fecha de la muerte', (tester) async {
+    final diedAt = hoursAgo(1);
     await tester.pumpWidget(
-      app(
-        EditHabitScreen(
-          habit: deadHabit(rescueDays: 2, rescueLastDay: daysAgo(1)),
-        ),
-      ),
+      app(EditHabitScreen(habit: deadHabit(diedAt: diedAt))),
     );
     await settle(tester);
     await saveForm(tester);
 
-    expect(datasource.fullWrites.single.rescueDays, 2);
-    expect(datasource.fullWrites.single.rescueLastDay, daysAgo(1));
+    expect(datasource.fullWrites.single.diedAt, diedAt);
   });
 
   testWidgets('el inventario muestra las croquetas de la cuenta abierta', (

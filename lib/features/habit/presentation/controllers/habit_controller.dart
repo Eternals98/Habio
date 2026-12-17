@@ -17,6 +17,7 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
   late final UpdateHabitUseCase _update;
   late final UpdateHabitProgressUseCase _updateProgress;
   late final UseCroquetaUseCase _useCroqueta;
+  late final AdoptPetUseCase _adoptPet;
   late final DeleteHabitUseCase _delete;
   late final GetHabitsByRoomUseCase _getByRoom;
   late final LevelUpHabitUseCase _levelUp;
@@ -36,6 +37,7 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
     _update = UpdateHabitUseCase(_repository);
     _updateProgress = UpdateHabitProgressUseCase(_repository);
     _useCroqueta = UseCroquetaUseCase(_repository);
+    _adoptPet = AdoptPetUseCase(_repository);
     _delete = DeleteHabitUseCase(_repository);
     _getByRoom = GetHabitsByRoomUseCase(_repository);
     _levelUp = LevelUpHabitUseCase(_repository);
@@ -90,13 +92,17 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
   Future<void> updateProgress(
     Habit habit, {
     String? earnedBy,
-    bool rescueOnly = false,
+    bool diedAtOnly = false,
   }) async {
-    await _updateProgress(habit, earnedBy: earnedBy, rescueOnly: rescueOnly);
+    await _updateProgress(habit, earnedBy: earnedBy, diedAtOnly: diedAtOnly);
   }
 
   Future<bool> useCroqueta(Habit habit, String uid) {
     return _useCroqueta(habit, uid);
+  }
+
+  Future<bool> adoptPet(Habit habit, String petType) {
+    return _adoptPet(habit, petType);
   }
 
   Future<void> deleteHabit(Habit habit) async {

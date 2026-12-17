@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:per_habit/features/game/components/pet/pet_tracker.dart';
+import 'package:per_habit/features/habit/data/mappers/habit_mapper.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+
+import '../habit/fake_habit_datasource.dart';
 
 void main() {
   final today = DateTime(2026, 3, 10, 9);
@@ -234,128 +237,131 @@ void main() {
     });
   });
 
-  group('misión de rescate', () {
-    PeriodTracker dead({
-      String period = 'day',
-      int rescueDays = 0,
-      String? rescueLastDay,
-    }) => PeriodTracker(
-      frequencyPeriod: period,
+  group('plazo para revivir', () {
+    final died = DateTime(2026, 3, 10, 9);
+
+    PeriodTracker dead({DateTime? diedAt}) => PeriodTracker(
+      frequencyPeriod: 'day',
       frequencyCount: 4,
       doneInPeriod: 2,
       streak: 5,
       failCount: 3,
       lastCompletedDate: DateTime(2026, 2, 1),
-      periodStart: '2026-02-04',
-      rescueDays: rescueDays,
-      rescueLastDay: rescueLastDay,
+      periodStart: '2026-03-07',
+      diedAt: diedAt,
     );
 
-    for (final (period, start) in [
-      ('day', '2026-03-12'),
-      ('week', '2026-03-09'),
-    ]) {
-      test('tres días seguidos reviven un hábito de tipo $period', () {
-        final t = dead(period: period);
+    test('al morir se apunta el momento en que se registra', () {
+      final now = DateTime(2026, 3, 20, 18, 30);
 
-        expect(t.rescueDayOn(today), 1);
-        expect(t.markRescue(today), isTrue);
-        expect((t.rescueDays, t.rescueLastDay), (1, '2026-03-10'));
-        expect(t.rescueDayOn(DateTime(2026, 3, 11)), 2);
-        expect(t.markRescue(DateTime(2026, 3, 11, 23, 59)), isTrue);
-        expect((t.rescueDays, t.isDead), (2, true));
-        expect(t.markRescue(DateTime(2026, 3, 12)), isTrue);
-
-        expect(t.isDead, isFalse);
-        expect(t.failCount, 0);
-        expect(t.doneInPeriod, 0);
-        expect(t.streak, 0);
-        expect(t.periodStart, start);
-        expect(t.rescueDays, 0);
-        expect(t.rescueLastDay, isNull);
-        expect(t.lastCompletedDate, DateTime(2026, 2, 1));
-        expect(t.tick(DateTime(2026, 3, 12, 1)), PeriodChange.none);
-      });
-    }
-
-    test('dos marcas el mismo día cuentan una', () {
-      final t = dead()..markRescue(today);
-
-      expect(t.canMarkRescue(today), isFalse);
-      expect(t.markRescue(DateTime(2026, 3, 10, 23)), isFalse);
-      expect(t.rescueDays, 1);
-      expect(t.rescueDayOn(today), 1);
-      expect(t.isRescueActive(today), isTrue);
+      expect(tracker.tick(DateTime(2026, 3, 12, 9)), PeriodChange.missed);
+      expect((tracker.failCount, tracker.diedAt), (2, null));
+      expect(tracker.tick(now), PeriodChange.missed);
+      expect((tracker.failCount, tracker.diedAt), (3, now));
+      expect(tracker.reviveTimeLeft(now), const Duration(hours: 24));
     });
 
-    test('si se salta un día, la siguiente marca es el día 1', () {
-      final t = dead(rescueDays: 2, rescueLastDay: '2026-03-08');
+    test('una muerta antigua recibe la fecha una sola vez', () {
+      final old = dead();
 
-      expect(t.isRescueActive(today), isFalse);
-      expect(t.rescueDayOn(today), 1);
-      expect(t.markRescue(today), isTrue);
-      expect((t.rescueDays, t.rescueLastDay), (1, '2026-03-10'));
-      expect(t.isDead, isTrue);
+      expect(old.isLost(died), isFalse);
+      expect(old.tick(died), PeriodChange.deathDated);
+      expect(old.diedAt, died);
+      expect(old.tick(DateTime(2026, 3, 30)), PeriodChange.none);
+      expect(old.diedAt, died);
+      expect((old.failCount, old.streak, old.doneInPeriod), (3, 5, 2));
     });
 
-    test('si el reloj va hacia atrás no cambia nada', () {
-      final t = dead(rescueDays: 2, rescueLastDay: '2026-03-11');
+    test('a las 23 h 59 min se puede revivir y a las 24 h no', () {
+      final almost = died.add(const Duration(hours: 23, minutes: 59));
+      final t = dead(diedAt: died);
 
-      expect(t.markRescue(today), isFalse);
-      expect(t.isRescueActive(today), isFalse);
-      expect((t.rescueDays, t.rescueLastDay), (2, '2026-03-11'));
+      expect(t.reviveTimeLeft(almost), const Duration(minutes: 1));
+      expect(t.isLost(almost), isFalse);
+      expect(dead(diedAt: died).revive(almost), isTrue);
+
+      final end = died.add(const Duration(hours: 24));
+      expect(t.reviveTimeLeft(end), Duration.zero);
+      expect(t.isLost(end), isTrue);
+      expect(t.revive(end), isFalse);
+      expect((t.failCount, t.diedAt), (3, died));
     });
 
-    test('sin días marcados se ignora la última fecha', () {
-      final t = dead(rescueLastDay: '2026-03-10');
+    test('con el reloj hacia atrás no quedan más de 24 horas', () {
+      final t = dead(diedAt: died);
+      final before = died.subtract(const Duration(days: 5));
 
-      expect(t.isRescueActive(today), isFalse);
-      expect(t.markRescue(today), isTrue);
-      expect(t.rescueDays, 1);
+      expect(t.reviveTimeLeft(before), const Duration(hours: 24));
+      expect(t.isLost(before), isFalse);
     });
 
-    test('cruza el mes y el año', () {
-      for (final (last, now) in [
-        ('2026-02-28', DateTime(2026, 3, 1)),
-        ('2025-12-31', DateTime(2026, 1, 1)),
-      ]) {
-        final t = dead(rescueDays: 2, rescueLastDay: last);
-        expect(t.markRescue(now), isTrue);
-        expect(t.isDead, isFalse);
-      }
-    });
-
-    test('el cambio de hora no rompe la cuenta', () {
+    test('el plazo dura 24 horas exactas aunque cambie la hora', () {
       tzdata.initializeTimeZones();
       final ny = tz.getLocation('America/New_York');
+      final start = tz.TZDateTime(ny, 2026, 3, 7, 12);
 
-      for (final (month, day) in [(3, 7), (10, 31)]) {
-        final t = dead()..markRescue(tz.TZDateTime(ny, 2026, month, day, 23));
-        t.markRescue(tz.TZDateTime(ny, 2026, month, day + 1));
-        expect(t.rescueDays, 2);
-        expect(
-          t.markRescue(tz.TZDateTime(ny, 2026, month, day + 1, 23, 59)),
-          isFalse,
-        );
-        t.markRescue(tz.TZDateTime(ny, 2026, month, day + 2));
-        expect(t.isDead, isFalse);
-      }
+      expect(
+        dead(diedAt: start).isLost(tz.TZDateTime(ny, 2026, 3, 8, 12, 59)),
+        isFalse,
+      );
+      expect(
+        dead(diedAt: start).isLost(tz.TZDateTime(ny, 2026, 3, 8, 13)),
+        isTrue,
+      );
     });
 
-    test('una mascota viva no puede marcar misión ni revivir', () {
+    test('revivir empieza de cero en el periodo actual', () {
+      final t = dead(diedAt: died);
+
+      expect(t.revive(DateTime(2026, 3, 11, 8)), isTrue);
+      expect((t.failCount, t.streak, t.doneInPeriod), (0, 0, 0));
+      expect(t.periodStart, '2026-03-11');
+      expect(t.diedAt, isNull);
+      expect(t.lastCompletedDate, DateTime(2026, 2, 1));
+      expect(t.tick(DateTime(2026, 3, 11, 9)), PeriodChange.none);
+    });
+
+    test('una mascota viva no se puede revivir ni cambiar', () {
       tracker
         ..failCount = 2
         ..streak = 4
         ..addCompletion(today);
 
-      expect(tracker.canMarkRescue(today), isFalse);
-      expect(tracker.markRescue(today), isFalse);
       expect(tracker.revive(today), isFalse);
       expect(
         (tracker.failCount, tracker.streak, tracker.doneInPeriod),
         (2, 4, 1),
       );
-      expect((tracker.rescueDays, tracker.rescueLastDay), (0, null));
+      expect(
+        PeriodTracker.adopt(testHabit(failCount: 2), 'ducky', today),
+        isNull,
+      );
+    });
+
+    test('adoptar cambia la mascota y conserva el hábito', () {
+      final lost = testHabit(
+        progress: 1,
+        streak: 5,
+        failCount: 3,
+        periodStart: '2026-03-07',
+        diedAt: died,
+      );
+      final now = died.add(const Duration(hours: 24));
+
+      expect(PeriodTracker.adopt(lost, 'ducky', died), isNull);
+      final adopted = PeriodTracker.adopt(lost, 'ducky', now)!;
+      expect(HabitMapper.toModel(adopted).toMap(), {
+        ...HabitMapper.toModel(lost).toMap(),
+        'petType': 'ducky',
+        'level': 1,
+        'experience': 0,
+        'life': 100,
+        'failCount': 0,
+        'streak': 0,
+        'progress': 0,
+        'periodStart': '2026-03-11',
+        'diedAt': null,
+      });
     });
   });
 }

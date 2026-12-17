@@ -3,12 +3,12 @@ import 'dart:math';
 
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 
-enum PeriodChange { none, started, completed, missed }
+enum PeriodChange { none, started, completed, missed, deathDated }
 
 class PeriodTracker {
   static const int maxFails = 3;
-  static const int rescueGoal = 3; // días seguidos de la misión de rescate
   static const int croquetaStreak = 7; // metas seguidas por croqueta
+  static const Duration reviveWindow = Duration(hours: 24); // para revivirla
 
   final String frequencyPeriod; // 'day' | 'week'
   final int frequencyCount;
@@ -18,8 +18,7 @@ class PeriodTracker {
   int failCount; // 0..3
   DateTime? lastCompletedDate; // última vez que se cumplió la meta
   String? periodStart; // yyyy-MM-dd, primer día del periodo de doneInPeriod
-  int rescueDays; // 0..2, días seguidos marcados en la misión de rescate
-  String? rescueLastDay; // yyyy-MM-dd, se ignora si rescueDays es 0
+  DateTime? diedAt; // cuándo se registró la muerte
 
   /// Si la última marca ganó una croqueta especial.
   bool earnedCroqueta = false;
@@ -32,8 +31,7 @@ class PeriodTracker {
     this.failCount = 0,
     this.lastCompletedDate,
     this.periodStart,
-    this.rescueDays = 0,
-    this.rescueLastDay,
+    this.diedAt,
   });
 
   factory PeriodTracker.fromHabit(Habit h) => PeriodTracker(
@@ -44,8 +42,7 @@ class PeriodTracker {
     failCount: h.failCount,
     lastCompletedDate: h.lastCompletedDate,
     periodStart: h.periodStart,
-    rescueDays: h.rescueDays,
-    rescueLastDay: h.rescueLastDay,
+    diedAt: h.diedAt,
   );
 
   /// [habit] con el progreso de este seguimiento.
@@ -55,8 +52,7 @@ class PeriodTracker {
     failCount: failCount,
     lastCompletedDate: lastCompletedDate,
     periodStart: periodStart,
-    rescueDays: rescueDays,
-    rescueLastDay: rescueLastDay,
+    diedAt: () => diedAt,
   );
 
   bool get isDead => failCount >= maxFails;
@@ -100,54 +96,49 @@ class PeriodTracker {
     return true;
   }
 
-  /// Días naturales desde la última marca de la misión; null si no hay.
-  int? _daysSinceRescueMark(DateTime now) {
-    final last = DateTime.tryParse(rescueLastDay ?? '');
-    if (rescueDays == 0 || last == null) return null;
-    return _startDay(now, 'day').difference(_startDay(last, 'day')).inDays;
+  /// Lo que queda para revivirla. Si el reloj va hacia atrás, no pasa de 24 h.
+  Duration reviveTimeLeft(DateTime now) {
+    final left = reviveWindow - now.difference(diedAt ?? now);
+    if (left.isNegative) return Duration.zero;
+    return left > reviveWindow ? reviveWindow : left;
   }
 
-  /// La misión está empezada y aún se puede seguir.
-  bool isRescueActive(DateTime now) {
-    final days = _daysSinceRescueMark(now);
-    return days == 0 || days == 1;
-  }
+  /// Murió y ya pasó el plazo: ninguna croqueta la revive.
+  bool isLost(DateTime now) => isDead && reviveTimeLeft(now) == Duration.zero;
 
-  /// Falso si ya se marcó hoy o si el reloj va hacia atrás.
-  bool canMarkRescue(DateTime now) =>
-      isDead && (_daysSinceRescueMark(now) ?? 1) > 0;
-
-  /// Día de la misión (1..3) que corresponde a [now].
-  int rescueDayOn(DateTime now) => switch (_daysSinceRescueMark(now)) {
-    null || > 1 => 1,
-    1 => rescueDays + 1,
-    _ => rescueDays,
-  };
-
-  /// Marca un día de la misión; con el tercero revive. Devuelve false si no
-  /// cambió nada.
-  bool markRescue(DateTime now) {
-    if (!canMarkRescue(now)) return false;
-    rescueDays = rescueDayOn(now);
-    rescueLastDay = periodStartOf(now, 'day');
-    if (rescueDays >= rescueGoal) revive(now);
+  /// Vuelve a empezar en el periodo actual. Devuelve false si ya está viva o
+  /// si pasó el plazo.
+  bool revive(DateTime now) {
+    if (!isDead || isLost(now)) return false;
+    _restart(now);
     return true;
   }
 
-  /// Vuelve a empezar en el periodo actual. Devuelve false si ya está viva.
-  bool revive(DateTime now) {
-    if (!isDead) return false;
+  /// [habit] con una mascota nueva, o null si la actual no está perdida.
+  static Habit? adopt(Habit habit, String petType, DateTime now) {
+    final tracker = PeriodTracker.fromHabit(habit);
+    if (!tracker.isLost(now)) return null;
+    tracker._restart(now);
+    return tracker
+        .applyTo(habit)
+        .copyWith(petType: petType, level: 1, experience: 0, life: 100);
+  }
+
+  void _restart(DateTime now) {
     failCount = 0;
     streak = 0;
-    rescueDays = 0;
-    rescueLastDay = null;
+    diedAt = null;
     initWith(now);
-    return true;
   }
 
-  /// Pone el estado al día. Solo cambia algo si empezó otro periodo.
+  /// Pone el estado al día. Solo cambia algo si empezó otro periodo o si una
+  /// mascota muerta aún no tiene la fecha de su muerte.
   PeriodChange tick(DateTime now) {
-    if (isDead) return PeriodChange.none;
+    if (isDead) {
+      if (diedAt != null) return PeriodChange.none;
+      diedAt = now;
+      return PeriodChange.deathDated;
+    }
 
     final saved = DateTime.tryParse(periodStart ?? '');
     if (saved == null) {
@@ -169,6 +160,7 @@ class PeriodTracker {
 
     failCount = min(failCount + missed, maxFails);
     streak = 0;
+    if (isDead) diedAt = now;
     return PeriodChange.missed;
   }
 }

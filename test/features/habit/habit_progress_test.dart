@@ -8,16 +8,16 @@ import 'package:per_habit/features/habit/data/models/habit_model.dart';
 import 'fake_habit_datasource.dart';
 
 void main() {
+  final diedAt = DateTime(2026, 3, 10, 9, 30);
   final habit = testHabit(
     progress: 1,
     streak: 2,
     failCount: 1,
     periodStart: '2026-03-10',
-    rescueDays: 2,
-    rescueLastDay: '2026-03-09',
+    diedAt: diedAt,
   );
 
-  test('guardar el progreso escribe solo sus 7 campos', () async {
+  test('guardar el progreso escribe solo sus 6 campos', () async {
     final datasource = FakeHabitDatasource();
     await HabitRepositoryImpl(datasource).updateProgress(habit);
 
@@ -30,8 +30,7 @@ void main() {
       'lastCompletedDate': Timestamp.fromDate(DateTime(2024, 5, 6, 7)),
       'failCount': 1,
       'periodStart': '2026-03-10',
-      'rescueDays': 2,
-      'rescueLastDay': '2026-03-09',
+      'diedAt': Timestamp.fromDate(diedAt),
     });
     expect(datasource.earnedBy, [null]);
   });
@@ -43,55 +42,54 @@ void main() {
       final read = HabitMapper.toEntity(HabitModel.fromMap('h1', map));
       expect(read.failCount, 1);
       expect(read.periodStart, '2026-03-10');
-      expect(read.rescueDays, 2);
-      expect(read.rescueLastDay, '2026-03-09');
+      expect(read.diedAt, diedAt);
 
       map
         ..remove('failCount')
         ..remove('periodStart')
-        ..remove('rescueDays')
-        ..remove('rescueLastDay');
+        ..remove('diedAt');
       final old = HabitModel.fromMap('h1', map);
       expect(old.failCount, 0);
       expect(old.periodStart, isNull);
-      expect(old.rescueDays, 0);
-      expect(old.rescueLastDay, isNull);
+      expect(old.diedAt, isNull);
     },
   );
 
-  test('los casos de uso conservan faltas, periodo y misión', () async {
-    final datasource = FakeHabitDatasource();
-    final repository = HabitRepositoryImpl(datasource);
-    final levelUp = LevelUpHabitUseCase(repository);
+  test(
+    'los casos de uso conservan faltas, periodo y fecha de muerte',
+    () async {
+      final datasource = FakeHabitDatasource();
+      final repository = HabitRepositoryImpl(datasource);
+      final levelUp = LevelUpHabitUseCase(repository);
 
-    await ClearTempStatusUseCase(repository)(habit);
-    await levelUp(
-      habit: habit,
-      rewardTable: const [],
-      maxLevel: 10,
-      isFirstUseOfPetType: false,
-    );
-    await AddExperienceToHabitUseCase(
-      repository: repository,
-      levelUpHabit: levelUp,
-    )(
-      habit: habit,
-      xpGain: 1,
-      xpToLevelUp: 100,
-      rewardTable: const [],
-      maxLevel: 10,
-      isFirstUseOfPetType: false,
-    );
-    await UpdatePetStatusUseCase(repository)(habit, const []);
+      await ClearTempStatusUseCase(repository)(habit);
+      await levelUp(
+        habit: habit,
+        rewardTable: const [],
+        maxLevel: 10,
+        isFirstUseOfPetType: false,
+      );
+      await AddExperienceToHabitUseCase(
+        repository: repository,
+        levelUpHabit: levelUp,
+      )(
+        habit: habit,
+        xpGain: 1,
+        xpToLevelUp: 100,
+        rewardTable: const [],
+        maxLevel: 10,
+        isFirstUseOfPetType: false,
+      );
+      await UpdatePetStatusUseCase(repository)(habit, const []);
 
-    expect(datasource.fullWrites, hasLength(4));
-    expect(datasource.fullWrites.first.tempStatus, isNull);
-    for (final saved in datasource.fullWrites) {
-      expect(saved.failCount, 1);
-      expect(saved.periodStart, '2026-03-10');
-      expect(saved.streak, 2);
-      expect(saved.rescueDays, 2);
-      expect(saved.rescueLastDay, '2026-03-09');
-    }
-  });
+      expect(datasource.fullWrites, hasLength(4));
+      expect(datasource.fullWrites.first.tempStatus, isNull);
+      for (final saved in datasource.fullWrites) {
+        expect(saved.failCount, 1);
+        expect(saved.periodStart, '2026-03-10');
+        expect(saved.streak, 2);
+        expect(saved.diedAt, diedAt);
+      }
+    },
+  );
 }

@@ -140,30 +140,44 @@ class HabitPetComponent extends PositionComponent
     _period.failCount,
     _period.lastCompletedDate,
     _period.periodStart,
-    _period.rescueDays,
-    _period.rescueLastDay,
+    // Sin la hora: si el guardado falla, se vuelve a calcular y cambia.
+    _period.diedAt == null,
   );
 
-  void _saveProgress({bool earnedCroqueta = false, bool rescueOnly = false}) {
+  void _saveProgress({bool earnedCroqueta = false, bool diedAtOnly = false}) {
     _lastSaved = _progressState;
     gameRef.onSaveProgress?.call(
       currentHabit,
       earnedCroqueta: earnedCroqueta,
-      rescueOnly: rescueOnly,
+      diedAtOnly: diedAtOnly,
     );
   }
 
   /// Aplica los datos que llegan de Firestore. Sus avisos ya incluyen los
   /// guardados locales pendientes, así que lo recibido manda.
   void updateHabit(Habit h) {
+    final now = DateTime.now();
     final previousFails = _period.failCount;
+    final wasLost = _period.isLost(now);
     final wasDead = _period.isDead;
+    final petChanged = h.petType != habit.petType;
     habit = h;
     _period = PeriodTracker.fromHabit(h);
     if (!isLoaded) return; // onLoad usará ya los datos nuevos
-    _checkPeriod(DateTime.now());
+    _checkPeriod(now);
     if (_period.failCount != previousFails) _applyStatusFromFail();
-    if (wasDead && !_period.isDead) _onRevived();
+    if (wasDead && !_period.isDead) _onRevived(adopted: wasLost);
+    if (petChanged) _reloadVisual();
+  }
+
+  /// La imagen anterior se queda hasta que la nueva está lista.
+  Future<void> _reloadVisual() async {
+    final petType = habit.petType;
+    final visual = await _createVisual();
+    if (habit.petType != petType) return; // cambió otra vez mientras cargaba
+    visual.current = _visual.current;
+    _visual.removeFromParent();
+    add(_visual = visual);
   }
 
   void _checkPeriod(DateTime now) {
@@ -174,9 +188,11 @@ class HabitPetComponent extends PositionComponent
     // Si el guardado falló, Firestore devuelve los datos viejos y el cálculo
     // se repite: no reintentar aquí o se guardaría en bucle.
     if (_progressState == _lastSaved) return;
-    _saveProgress();
+    _saveProgress(diedAtOnly: change == PeriodChange.deathDated);
 
-    if (change == PeriodChange.started) return;
+    if (change == PeriodChange.started || change == PeriodChange.deathDated) {
+      return;
+    }
     if (change == PeriodChange.missed) {
       onMissedPeriod?.call(habitId, _period.failCount);
       _say('onMissed');
@@ -229,19 +245,10 @@ class HabitPetComponent extends PositionComponent
     _reprogramNotifications();
   }
 
-  /// Marca hoy en la misión de rescate. Devuelve true si con ello revive.
-  bool markRescue() {
-    if (!_period.markRescue(DateTime.now())) return false;
-    _saveProgress(rescueOnly: _period.isDead);
-    if (_period.isDead) return false;
-    _onRevived();
-    return true;
-  }
-
-  void _onRevived() {
+  void _onRevived({required bool adopted}) {
     _enterMove();
     _celebrate();
-    _say('onRevive');
+    _say(adopted ? 'onEnter' : 'onRevive');
     _reprogramNotifications();
   }
 
@@ -280,26 +287,8 @@ class HabitPetComponent extends PositionComponent
     }
 
     // 2) Sprite
-    final petId = habit.petType.trim().toLowerCase();
-    final imagePath = 'pets/${petId}_full.png';
-
-    _visual = await PetVisual.createFromPath(
-      images: gameRef.images,
-      imagePath: imagePath,
-      petSize: petSize,
-      cols: cols,
-      rows: rows,
-      idleStep: idleStep,
-      walkStep: walkStep,
-      carryStep: carryStep,
-      landStep: landStep,
-      hurtStep: hurtStep,
-      dizzyStep: dizzyStep,
-      celebrateStep: celebrateStep,
-      deadStep: deadStep,
-    );
+    _visual = await _createVisual();
     add(_visual);
-    _visual.position = Vector2(size.x / 2, nameHeight + petSize / 2);
 
     _applyStatusFromFail();
     if (_period.isDead) _visual.animationTicker?.setToLast();
@@ -324,6 +313,28 @@ class HabitPetComponent extends PositionComponent
     });
 
     return super.onLoad();
+  }
+
+  Future<SpriteAnimationGroupComponent<PetAnim>> _createVisual() async {
+    final petId = habit.petType.trim().toLowerCase();
+    final imagePath = 'pets/${petId}_full.png';
+
+    final visual = await PetVisual.createFromPath(
+      images: gameRef.images,
+      imagePath: imagePath,
+      petSize: petSize,
+      cols: cols,
+      rows: rows,
+      idleStep: idleStep,
+      walkStep: walkStep,
+      carryStep: carryStep,
+      landStep: landStep,
+      hurtStep: hurtStep,
+      dizzyStep: dizzyStep,
+      celebrateStep: celebrateStep,
+      deadStep: deadStep,
+    );
+    return visual..position = Vector2(size.x / 2, nameHeight + petSize / 2);
   }
 
   // --- movimiento y estados visuales ---

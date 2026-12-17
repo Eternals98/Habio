@@ -95,8 +95,7 @@ class ClearTempStatusUseCase {
         lastCompletedDate: habit.lastCompletedDate,
         failCount: habit.failCount,
         periodStart: habit.periodStart,
-        rescueDays: habit.rescueDays,
-        rescueLastDay: habit.rescueLastDay,
+        diedAt: habit.diedAt,
         roomId: habit.roomId,
         createdAt: habit.createdAt,
         frequencyCount: habit.frequencyCount,
@@ -155,16 +154,16 @@ class UpdateHabitProgressUseCase {
   UpdateHabitProgressUseCase(this.repository);
 
   /// [earnedBy]: usuario que gana una croqueta especial con este progreso.
-  /// [rescueOnly]: guarda solo la misión de rescate.
+  /// [diedAtOnly]: guarda solo la fecha de la muerte.
   Future<void> call(
     Habit habit, {
     String? earnedBy,
-    bool rescueOnly = false,
+    bool diedAtOnly = false,
   }) async {
     await repository.updateProgress(
       habit,
       earnedBy: earnedBy,
-      rescueOnly: rescueOnly,
+      diedAtOnly: diedAtOnly,
     );
   }
 }
@@ -174,7 +173,8 @@ class UseCroquetaUseCase {
 
   UseCroquetaUseCase(this.repository);
 
-  /// Devuelve false, sin gastar nada, si ya está viva o no quedan croquetas.
+  /// Devuelve false, sin gastar nada, si ya está viva, pasó el plazo o no
+  /// quedan croquetas.
   Future<bool> call(Habit habit, String uid) {
     return repository.useCroqueta(habit, uid, (current) {
       final now = DateTime.now();
@@ -182,6 +182,20 @@ class UseCroquetaUseCase {
       final tracker = PeriodTracker.fromHabit(current)..tick(now);
       return tracker.revive(now) ? tracker.applyTo(current) : null;
     });
+  }
+}
+
+class AdoptPetUseCase {
+  final HabitRepository repository;
+
+  AdoptPetUseCase(this.repository);
+
+  /// Devuelve false si la mascota vive o aún se puede revivir.
+  Future<bool> call(Habit habit, String petType) {
+    return repository.adoptPet(
+      habit,
+      (current) => PeriodTracker.adopt(current, petType, DateTime.now()),
+    );
   }
 }
 

@@ -23,8 +23,7 @@ class HabitModel {
   final DateTime? lastCompletedDate;
   final int failCount;
   final String? periodStart;
-  final int rescueDays;
-  final String? rescueLastDay;
+  final DateTime? diedAt;
   final int frequencyCount;
   final List<String> scheduleTimes;
   final String frequencyPeriod;
@@ -48,8 +47,7 @@ class HabitModel {
     required this.lastCompletedDate,
     required this.failCount,
     required this.periodStart,
-    required this.rescueDays,
-    required this.rescueLastDay,
+    required this.diedAt,
     required this.frequencyCount,
     required this.scheduleTimes,
     required this.frequencyPeriod,
@@ -78,8 +76,7 @@ class HabitModel {
               : null,
       failCount: (data['failCount'] as num?)?.toInt() ?? 0,
       periodStart: data['periodStart'],
-      rescueDays: (data['rescueDays'] as num?)?.toInt() ?? 0,
-      rescueLastDay: data['rescueLastDay'],
+      diedAt: (data['diedAt'] as Timestamp?)?.toDate(),
       roomId: data['roomId'] ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       frequencyCount: (data['frequencyCount'] as num?)?.toInt() ?? 1,
@@ -109,8 +106,7 @@ class HabitModel {
               : null,
       failCount: (map['failCount'] as num?)?.toInt() ?? 0,
       periodStart: map['periodStart'],
-      rescueDays: (map['rescueDays'] as num?)?.toInt() ?? 0,
-      rescueLastDay: map['rescueLastDay'],
+      diedAt: (map['diedAt'] as Timestamp?)?.toDate(),
       roomId: map['roomId'] ?? '',
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       frequencyCount: (map['frequencyCount'] as num?)?.toInt() ?? 1,
@@ -151,15 +147,23 @@ class HabitModel {
               : null,
       'failCount': failCount,
       'periodStart': periodStart,
-      ...toRescueMap(),
+      ...toDiedAtMap(),
     };
   }
 
-  /// Solo la misión: lo demás podría pisar una mascota ya revivida.
-  Map<String, dynamic> toRescueMap() {
+  /// Solo la fecha de la muerte: lo demás podría pisar una mascota ya revivida.
+  Map<String, dynamic> toDiedAtMap() {
+    return {'diedAt': diedAt != null ? Timestamp.fromDate(diedAt!) : null};
+  }
+
+  /// Lo que cambia al adoptar otra mascota.
+  Map<String, dynamic> toAdoptionMap() {
     return {
-      'rescueDays': rescueDays,
-      'rescueLastDay': rescueDays == 0 ? null : rescueLastDay,
+      'petType': petType,
+      'level': level,
+      'experience': experience,
+      'life': life,
+      ...toProgressMap(),
     };
   }
 }

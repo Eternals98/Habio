@@ -35,9 +35,6 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
   Future<void>? _preloadFuture;
   String _preloadKey = '';
 
-  /// Hábitos con una croqueta pedida cuyo regreso no se ha anunciado.
-  final _pendingRevivals = <String>{};
-
   @override
   void initState() {
     super.initState();
@@ -63,7 +60,7 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
   Future<void> _saveProgress(
     Habit habit, {
     bool earnedCroqueta = false,
-    bool rescueOnly = false,
+    bool diedAtOnly = false,
   }) async {
     final earnedBy = earnedCroqueta ? _uid : null;
     // Sin esperar al guardado: sin conexión no termina hasta recuperarla.
@@ -71,34 +68,44 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
     try {
       await ref
           .read(habitControllerProvider.notifier)
-          .updateProgress(habit, earnedBy: earnedBy, rescueOnly: rescueOnly);
+          .updateProgress(habit, earnedBy: earnedBy, diedAtOnly: diedAtOnly);
     } catch (_) {
       _showMessage('No se pudo guardar el progreso.');
     }
   }
 
   /// Si funciona, la mascota revive con el aviso de Firestore.
-  Future<void> _useCroqueta(Habit habit) async {
+  Future<void> _useCroqueta(HabitPetComponent pet) async {
     final uid = _uid;
     if (uid == null) return;
-    _pendingRevivals.add(habit.id);
     try {
       final used = await ref
           .read(habitControllerProvider.notifier)
-          .useCroqueta(habit, uid);
-      if (!used) {
+          .useCroqueta(pet.currentHabit, uid);
+      if (used) {
+        _showMessage('¡${pet.name} ha revivido!');
+      } else if (pet.period.isLost(DateTime.now())) {
+        _showMessage('No se gastó: se acabó el plazo para revivirla.');
+      } else {
         _showMessage('No se gastó: ya está viva o no te quedan croquetas.');
-      } else if (_pendingRevivals.contains(habit.id)) {
-        _announceRevival(habit);
       }
     } catch (_) {
       _showMessage('No se pudo usar la croqueta. Revisa tu conexión.');
     }
   }
 
-  void _announceRevival(Habit habit) {
-    _pendingRevivals.remove(habit.id);
-    _showMessage('¡${habit.name} ha revivido!');
+  /// Si funciona, la mascota nueva aparece con el aviso de Firestore.
+  Future<void> _adoptPet(HabitPetComponent pet, String petType) async {
+    try {
+      final adopted = await ref
+          .read(habitControllerProvider.notifier)
+          .adoptPet(pet.currentHabit, petType);
+      if (!adopted) {
+        _showMessage('No se cambió nada: esta mascota ya no está perdida.');
+      }
+    } catch (_) {
+      _showMessage('No se pudo adoptar. Revisa tu conexión.');
+    }
   }
 
   void _onDeadPetTap(HabitPetComponent pet) {
@@ -107,8 +114,8 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
       builder:
           (_) => DeadPetDialog(
             pet: pet,
-            onUseCroqueta: () => _useCroqueta(pet.currentHabit),
-            onRescued: () => _announceRevival(pet.currentHabit),
+            onUseCroqueta: () => _useCroqueta(pet),
+            onAdopt: (petType) => _adoptPet(pet, petType),
           ),
     );
   }

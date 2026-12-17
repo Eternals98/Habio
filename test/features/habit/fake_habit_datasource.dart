@@ -13,9 +13,10 @@ class FakeHabitDatasource implements HabitDatasource {
   /// Quién gana una croqueta en cada guardado de [progressWrites].
   final earnedBy = <String?>[];
   final croquetaUses = <(String, Map<String, dynamic>?)>[];
+  final adoptions = <Map<String, dynamic>?>[];
   final fullWrites = <HabitModel>[];
 
-  /// El hábito que ve la transacción al usar una croqueta.
+  /// El hábito que ve la transacción al usar una croqueta o adoptar.
   Habit? stored;
 
   /// Lo que tarda o falla el servidor en cada guardado de progreso.
@@ -56,6 +57,18 @@ class FakeHabitDatasource implements HabitDatasource {
   }
 
   @override
+  Future<bool> adoptPet(
+    String habitId,
+    String roomId,
+    Map<String, dynamic>? Function(HabitModel current) adopt,
+  ) async {
+    final fields = adopt(HabitMapper.toModel(stored!));
+    adoptions.add(fields);
+    await server();
+    return fields != null;
+  }
+
+  @override
   Future<void> deleteHabit(String habitId, String roomId) async {}
 
   @override
@@ -71,6 +84,8 @@ String daysAgo(int days) {
   );
 }
 
+DateTime hoursAgo(int hours) => DateTime.now().subtract(Duration(hours: hours));
+
 Habit testHabit({
   String id = 'h1',
   String name = 'Leer',
@@ -79,8 +94,7 @@ Habit testHabit({
   int failCount = 0,
   int frequencyCount = 1,
   String? periodStart,
-  int rescueDays = 0,
-  String? rescueLastDay,
+  DateTime? diedAt,
 }) => Habit(
   id: id,
   name: name,
@@ -98,8 +112,7 @@ Habit testHabit({
   lastCompletedDate: DateTime(2024, 5, 6, 7),
   failCount: failCount,
   periodStart: periodStart ?? daysAgo(0),
-  rescueDays: rescueDays,
-  rescueLastDay: rescueLastDay,
+  diedAt: diedAt,
   roomId: 'sala',
   createdAt: DateTime(2024, 1, 2, 3),
   frequencyCount: frequencyCount,

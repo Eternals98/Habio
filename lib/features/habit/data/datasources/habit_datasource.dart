@@ -16,6 +16,11 @@ abstract class HabitDatasource {
     String uid,
     Map<String, dynamic>? Function(HabitModel current) revive,
   );
+  Future<bool> adoptPet(
+    String habitId,
+    String roomId,
+    Map<String, dynamic>? Function(HabitModel current) adopt,
+  );
   Future<void> deleteHabit(String habitId, String roomId);
   Stream<List<HabitModel>> getHabitsByRoom(String roomId);
 }
@@ -101,6 +106,30 @@ class HabitDatasourceImpl implements HabitDatasource {
       tx
         ..update(habitRef, fields)
         ..update(userRef, {'croquetasEspeciales': croquetas - 1});
+      return true;
+    });
+  }
+
+  @override
+  Future<bool> adoptPet(
+    String habitId,
+    String roomId,
+    Map<String, dynamic>? Function(HabitModel current) adopt,
+  ) {
+    final habitRef = firestore
+        .collection('rooms')
+        .doc(roomId)
+        .collection('habits')
+        .doc(habitId);
+
+    return firestore.runTransaction((tx) async {
+      final habit = (await tx.get(habitRef)).data();
+      if (habit == null) return false;
+
+      final fields = adopt(HabitModel.fromMap(habitId, habit));
+      if (fields == null) return false;
+
+      tx.update(habitRef, fields);
       return true;
     });
   }

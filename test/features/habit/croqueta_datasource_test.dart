@@ -101,7 +101,12 @@ class _Batch extends Fake implements WriteBatch {
 
 void main() {
   const habitPath = 'rooms/sala/habits/h1';
-  final dead = testHabit(failCount: 3, streak: 2, periodStart: daysAgo(9));
+  final dead = testHabit(
+    failCount: 3,
+    streak: 2,
+    periodStart: daysAgo(9),
+    diedAt: hoursAgo(23),
+  );
   late _Db db;
   late HabitRepositoryImpl repository;
 
@@ -145,24 +150,77 @@ void main() {
       'streak': 0,
       'failCount': 0,
       'periodStart': daysAgo(0),
-      'rescueDays': 0,
-      'rescueLastDay': null,
+      'diedAt': null,
     });
   });
 
-  test('una marca que llega tras revivir en el servidor no la mata', () async {
-    final marked = dead.copyWith(rescueDays: 1, rescueLastDay: daysAgo(0));
+  test('fuera de plazo no gasta ni revive', () async {
+    final diedAt = Timestamp.fromDate(hoursAgo(24));
+    db.docs[habitPath]!['diedAt'] = diedAt;
+
+    // El móvil aún la cree dentro de plazo: manda la fecha del servidor.
+    expect(await UseCroquetaUseCase(repository)(dead, 'ana'), isFalse);
+    expect(db.docs['users/ana']!['croquetasEspeciales'], 1);
+    expect(db.docs[habitPath]!['failCount'], 3);
+    expect(db.docs[habitPath]!['diedAt'], diedAt);
+  });
+
+  test('una fecha de muerte que llega tarde no mata a la revivida', () async {
     expect(await UseCroquetaUseCase(repository)(dead, 'ana'), isTrue);
     final revived = {...db.docs[habitPath]!};
 
-    await repository.updateProgress(marked, rescueOnly: true);
+    await repository.updateProgress(dead, diedAtOnly: true);
 
     expect(db.docs[habitPath], {
       ...revived,
-      'rescueDays': 1,
-      'rescueLastDay': daysAgo(0),
+      'diedAt': Timestamp.fromDate(dead.diedAt!),
     });
     expect(db.docs[habitPath]!['failCount'], 0);
+  });
+
+  group('adoptar', () {
+    test('con el plazo vencido cambia solo la mascota', () async {
+      db.docs[habitPath]!['diedAt'] = Timestamp.fromDate(hoursAgo(24));
+      final before = {...db.docs[habitPath]!};
+      final adopt = AdoptPetUseCase(repository);
+
+      expect(await adopt(dead, 'ducky'), isTrue);
+      expect(await adopt(dead, 'penguin'), isFalse);
+
+      expect(db.docs[habitPath], {
+        ...before,
+        'petType': 'ducky',
+        'level': 1,
+        'experience': 0,
+        'life': 100,
+        'progress': 0,
+        'streak': 0,
+        'failCount': 0,
+        'periodStart': daysAgo(0),
+        'diedAt': null,
+      });
+      expect(db.docs['users/ana']!['croquetasEspeciales'], 1);
+    });
+
+    for (final (name, stored) in [
+      ('dentro del plazo', dead),
+      ('muerta sin fecha', testHabit(failCount: 3)),
+      ('ya viva', testHabit()),
+    ]) {
+      test('$name no cambia nada', () async {
+        db.docs[habitPath] = HabitMapper.toModel(stored).toMap();
+        final before = {...db.docs[habitPath]!};
+
+        expect(await AdoptPetUseCase(repository)(dead, 'ducky'), isFalse);
+        expect(db.docs[habitPath], before);
+      });
+    }
+
+    test('si el hábito ya no existe no cambia nada', () async {
+      db.docs.remove(habitPath);
+
+      expect(await AdoptPetUseCase(repository)(dead, 'ducky'), isFalse);
+    });
   });
 
   for (final user in [

@@ -9,7 +9,7 @@ class HabioGame extends FlameGame {
   final String roomId;
   final List<Habit> initialHabits;
 
-  final void Function(Habit habit, {bool earnedCroqueta, bool rescueOnly})?
+  final void Function(Habit habit, {bool earnedCroqueta, bool diedAtOnly})?
   onSaveProgress;
   final void Function(HabitPetComponent pet)? onDeadPetTap;
 
