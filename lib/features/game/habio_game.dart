@@ -9,7 +9,16 @@ class HabioGame extends FlameGame {
   final String roomId;
   final List<Habit> initialHabits;
 
-  HabioGame({required this.roomId, this.initialHabits = const []});
+  final void Function(Habit habit)? onSaveProgress;
+
+  HabioGame({
+    required this.roomId,
+    this.initialHabits = const [],
+    this.onSaveProgress,
+  });
+
+  late List<Habit> _habits = initialHabits;
+  final Map<String, HabitPetComponent> _pets = {};
 
   late double groundY;
 
@@ -21,12 +30,33 @@ class HabioGame extends FlameGame {
 
     groundY = size.y * 0.7;
 
-    double x = 80;
-    for (final h in initialHabits) {
-      final pet = HabitPetComponent.fromHabit(h, groundY)
-        ..position = Vector2(x, groundY);
-      add(pet);
-      x += 120;
+    _syncPets();
+  }
+
+  /// Crea, actualiza y quita mascotas para reflejar la lista de hábitos.
+  void syncHabits(List<Habit> habits) {
+    _habits = habits;
+    if (isLoaded) _syncPets();
+  }
+
+  void _syncPets() {
+    final ids = _habits.map((h) => h.id).toSet();
+    _pets.removeWhere((id, pet) {
+      if (ids.contains(id)) return false;
+      pet.removeFromParent();
+      return true;
+    });
+
+    for (final h in _habits) {
+      final pet = _pets[h.id];
+      if (pet != null) {
+        pet.updateHabit(h);
+        continue;
+      }
+      add(
+        _pets[h.id] = HabitPetComponent.fromHabit(h, groundY)
+          ..position = Vector2(80 + 120.0 * _pets.length, groundY),
+      );
     }
   }
 }

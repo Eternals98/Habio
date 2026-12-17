@@ -21,6 +21,8 @@ class HabitModel {
   final String? tempStatus;
   final int streak;
   final DateTime? lastCompletedDate;
+  final int failCount;
+  final String? periodStart;
   final int frequencyCount;
   final List<String> scheduleTimes;
   final String frequencyPeriod;
@@ -42,6 +44,8 @@ class HabitModel {
     required this.tempStatus,
     required this.streak,
     required this.lastCompletedDate,
+    required this.failCount,
+    required this.periodStart,
     required this.frequencyCount,
     required this.scheduleTimes,
     required this.frequencyPeriod,
@@ -68,6 +72,8 @@ class HabitModel {
           data['lastCompletedDate'] != null
               ? (data['lastCompletedDate'] as Timestamp).toDate()
               : null,
+      failCount: (data['failCount'] as num?)?.toInt() ?? 0,
+      periodStart: data['periodStart'],
       roomId: data['roomId'] ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       frequencyCount: (data['frequencyCount'] as num?)?.toInt() ?? 1,
@@ -95,6 +101,8 @@ class HabitModel {
           map['lastCompletedDate'] != null
               ? (map['lastCompletedDate'] as Timestamp).toDate()
               : null,
+      failCount: (map['failCount'] as num?)?.toInt() ?? 0,
+      periodStart: map['periodStart'],
       roomId: map['roomId'] ?? '',
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       frequencyCount: (map['frequencyCount'] as num?)?.toInt() ?? 1,
@@ -109,23 +117,32 @@ class HabitModel {
       'petType': petType,
       'personalityId': personalityId, // ✅ nuevo campo persistido
       'goal': goal,
-      'progress': progress,
       'life': life,
       'points': points,
       'level': level,
       'experience': experience,
       'baseStatus': baseStatus,
       'tempStatus': tempStatus,
-      'streak': streak,
-      'lastCompletedDate':
-          lastCompletedDate != null
-              ? Timestamp.fromDate(lastCompletedDate!)
-              : null,
+      ...toProgressMap(),
       'roomId': roomId,
       'createdAt': Timestamp.fromDate(createdAt),
       'frequencyCount': frequencyCount,
       'scheduleTimes': scheduleTimes,
       'frequencyPeriod': frequencyPeriod, // ✅ faltaba
+    };
+  }
+
+  /// Solo los campos que cambian al completar o al cambiar de periodo.
+  Map<String, dynamic> toProgressMap() {
+    return {
+      'progress': progress,
+      'streak': streak,
+      'lastCompletedDate':
+          lastCompletedDate != null
+              ? Timestamp.fromDate(lastCompletedDate!)
+              : null,
+      'failCount': failCount,
+      'periodStart': periodStart,
     };
   }
 }

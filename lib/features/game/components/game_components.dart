@@ -20,12 +20,12 @@ import 'package:per_habit/features/notification/data/notification_services.dart'
 class HabitPetComponent extends PositionComponent
     with TapCallbacks, DragCallbacks, HasGameRef<HabioGame> {
   // ---------- Datos ----------
-  final Habit habit;
+  Habit habit;
   String get habitId => habit.id;
-  String name;
-  int level;
-  final String frequencyPeriod;
-  final int frequencyCount;
+  String get name => habit.name;
+  int get level => habit.level;
+  String get frequencyPeriod => habit.frequencyPeriod;
+  int get frequencyCount => habit.frequencyCount;
 
   void Function(String habitId, int failsInARow)? onMissedPeriod;
   void Function(String habitId)? onCompletedPeriod;
@@ -61,7 +61,8 @@ class HabitPetComponent extends PositionComponent
   double _restTimeLeft = 0;
   double _blinkCooldown = 3;
 
-  final PeriodTracker _period;
+  PeriodTracker _period;
+  Object? _lastSaved;
   double? _timer;
 
   // ---------- Mensajes ----------
@@ -91,6 +92,7 @@ class HabitPetComponent extends PositionComponent
   }
 
   void _say(String kind) {
+    if (_period.isDead) return;
     final list = _messages[kind] ?? const <String>[];
     final text =
         (list.isNotEmpty)
@@ -119,24 +121,83 @@ class HabitPetComponent extends PositionComponent
 
   HabitPetComponent.fromHabit(Habit h, this.groundY)
     : habit = h,
-      name = h.name,
-      level = h.level,
-      frequencyPeriod = h.frequencyPeriod,
-      frequencyCount = h.frequencyCount,
-      _period = PeriodTracker(
-        frequencyPeriod: h.frequencyPeriod,
-        frequencyCount: h.frequencyCount,
-      ),
+      _period = _trackerFor(h),
       super(
         size: Vector2(petSize, petSize + nameHeight),
         anchor: Anchor.center,
       );
 
+  static PeriodTracker _trackerFor(Habit h) => PeriodTracker(
+    frequencyPeriod: h.frequencyPeriod,
+    frequencyCount: h.frequencyCount,
+    doneInPeriod: h.progress,
+    streak: h.streak,
+    failCount: h.failCount,
+    lastCompletedDate: h.lastCompletedDate,
+    periodStart: h.periodStart,
+  );
+
+  /// El hábito con el progreso que tiene ahora la mascota.
+  Habit get currentHabit => habit.copyWith(
+    roomId: gameRef.roomId,
+    progress: _period.doneInPeriod,
+    streak: _period.streak,
+    failCount: _period.failCount,
+    lastCompletedDate: _period.lastCompletedDate,
+    periodStart: _period.periodStart,
+  );
+
+  Object get _progressState => (
+    _period.doneInPeriod,
+    _period.streak,
+    _period.failCount,
+    _period.lastCompletedDate,
+    _period.periodStart,
+  );
+
+  void _saveProgress() {
+    _lastSaved = _progressState;
+    gameRef.onSaveProgress?.call(currentHabit);
+  }
+
+  /// Aplica los datos que llegan de Firestore. Sus avisos ya incluyen los
+  /// guardados locales pendientes, así que lo recibido manda.
+  void updateHabit(Habit h) {
+    final previousFails = _period.failCount;
+    habit = h;
+    _period = _trackerFor(h);
+    if (!isLoaded) return; // onLoad usará ya los datos nuevos
+    _checkPeriod(DateTime.now());
+    if (_period.failCount != previousFails) _applyStatusFromFail();
+  }
+
+  void _checkPeriod(DateTime now) {
+    final change = _period.tick(now);
+    if (change == PeriodChange.none) return;
+    _applyStatusFromFail();
+
+    // Si el guardado falló, Firestore devuelve los datos viejos y el cálculo
+    // se repite: no reintentar aquí o se guardaría en bucle.
+    if (_progressState == _lastSaved) return;
+    _saveProgress();
+
+    if (change == PeriodChange.started) return;
+    if (change == PeriodChange.missed) {
+      onMissedPeriod?.call(habitId, _period.failCount);
+      _say('onMissed');
+    } else {
+      onCompletedPeriod?.call(habitId);
+    }
+    // 🔔 Siguiente recordatorio del día + última llamada
+    if (!_period.isDead) _reprogramNotifications();
+  }
+
   void _applyStatusFromFail() {
     switch (_period.failCount) {
       case 0:
         if (_visual.current == PetAnim.hurt ||
-            _visual.current == PetAnim.dizzy) {
+            _visual.current == PetAnim.dizzy ||
+            _visual.current == PetAnim.dead) {
           _visual.current = PetAnim.idle;
         }
         break;
@@ -148,7 +209,9 @@ class HabitPetComponent extends PositionComponent
         break;
       case 3:
         _visual.current = PetAnim.dead;
-        _timer = (cols * deadStep);
+        _timer = null;
+        _activeBubble?.removeFromParent();
+        LocalNotifications.cancelOnHabitDeath(habitId);
         break;
     }
   }
@@ -159,7 +222,10 @@ class HabitPetComponent extends PositionComponent
   }
 
   void _completeNow() {
-    _period.addCompletion();
+    final now = DateTime.now();
+    _checkPeriod(now);
+    if (!_period.addCompletion(now)) return;
+    _saveProgress();
     _applyStatusFromFail();
     _celebrate();
     _say('onComplete');
@@ -224,6 +290,9 @@ class HabitPetComponent extends PositionComponent
     add(_visual);
     _visual.position = Vector2(size.x / 2, nameHeight + petSize / 2);
 
+    _applyStatusFromFail();
+    if (_period.isDead) _visual.animationTicker?.setToLast();
+
     // 3) Comportamiento inicial
     if (_rand.nextBool()) {
       _enterRest();
@@ -243,7 +312,6 @@ class HabitPetComponent extends PositionComponent
       }
     });
 
-    _period.initWith(DateTime.now());
     return super.onLoad();
   }
 
@@ -271,9 +339,6 @@ class HabitPetComponent extends PositionComponent
           _visual.current = (_stepsLeft > 0) ? PetAnim.walk : PetAnim.idle;
         } else if (_visual.current == PetAnim.celebrate) {
           _visual.current = (_stepsLeft > 0) ? PetAnim.walk : PetAnim.idle;
-        } else if (_visual.current == PetAnim.dead) {
-          removeFromParent();
-          return;
         } else if (_visual.current == PetAnim.idleBlink) {
           _visual.current = PetAnim.idle;
         }
@@ -289,44 +354,7 @@ class HabitPetComponent extends PositionComponent
       }
     }
 
-    final change = _period.tick(DateTime.now());
-    if (change == PeriodChange.missed) {
-      onMissedPeriod?.call(habitId, _period.failCount);
-      _applyStatusFromFail();
-      _say('onMissed');
-
-      // 🔔 Notificaciones al perder el periodo
-      if (_visual.current == PetAnim.dead) {
-        // Si murió, cancela
-        // ignore: unawaited_futures
-        LocalNotifications.cancelOnHabitDeath(habitId);
-      } else {
-        // Reprograma siguiente recordatorio del día + última llamada
-        // ignore: unawaited_futures
-        LocalNotifications.reprogramHabitForToday(
-          habitId: habitId,
-          habitName: name,
-          times: habit.scheduleTimes, // 'HH:mm'
-          lastCallAt: const TimeOfDay(hour: 21, minute: 30),
-          payload: '/room?id=${gameRef.roomId}&habit=$habitId',
-        );
-      }
-    } else if (change == PeriodChange.completed) {
-      onCompletedPeriod?.call(habitId);
-      _applyStatusFromFail();
-      _celebrate();
-      _say('onComplete');
-
-      // 🔔 Reprograma tras completar
-      // ignore: unawaited_futures
-      LocalNotifications.reprogramHabitForToday(
-        habitId: habitId,
-        habitName: name,
-        times: habit.scheduleTimes, // 'HH:mm'
-        lastCallAt: const TimeOfDay(hour: 21, minute: 30),
-        payload: '/room?id=${gameRef.roomId}&habit=$habitId',
-      );
-    }
+    _checkPeriod(DateTime.now());
 
     if (_visual.current == PetAnim.idle && _timer == null && !_isDragging) {
       _blinkCooldown -= dt;
@@ -359,8 +387,6 @@ class HabitPetComponent extends PositionComponent
         if (_restTimeLeft <= 0) _enterMove();
       }
 
-      position.x = position.x.clamp(size.x / 2, gameRef.size.x - size.x / 2);
-
       _visual.current =
           (_stepsLeft > 0)
               ? PetAnim.walk
@@ -372,6 +398,9 @@ class HabitPetComponent extends PositionComponent
 
       _visual.scale.x = (_stepsLeft > 0) ? -_stepDirection : 1;
     }
+
+    // También la muerta: no camina, pero debe quedar a la vista
+    position.x = position.x.clamp(size.x / 2, gameRef.size.x - size.x / 2);
   }
 
   @override
@@ -396,9 +425,28 @@ class HabitPetComponent extends PositionComponent
 
   @override
   void onTapUp(TapUpEvent event) {
-    if (_visual.current == PetAnim.dead) return;
     final ctx = gameRef.buildContext;
     if (ctx == null) return;
+
+    if (_period.isDead) {
+      showDialog(
+        context: ctx,
+        builder:
+            (_) => AlertDialog(
+              title: Text(name),
+              content: const Text(
+                'Murió tras ${PeriodTracker.maxFails} periodos sin cumplir.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cerrar'),
+                ),
+              ],
+            ),
+      );
+      return;
+    }
 
     showDialog(
       context: ctx,
@@ -417,6 +465,9 @@ class HabitPetComponent extends PositionComponent
                   'Progreso actual: ${_period.doneInPeriod} / $frequencyCount '
                   '(${frequencyPeriod == 'week' ? 'semana' : 'día'})',
                 ),
+                Text('Racha: ${_period.streak}'),
+                if (_period.isGoalMet)
+                  const Text('La meta de este periodo ya está cumplida'),
               ],
             ),
             actions: [
@@ -427,27 +478,7 @@ class HabitPetComponent extends PositionComponent
               TextButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  final editable = Habit(
-                    id: habitId,
-                    name: name,
-                    petType: habit.petType,
-                    personalityId: habit.personalityId,
-                    goal: frequencyCount,
-                    progress: 0,
-                    life: 100,
-                    points: 0,
-                    level: level,
-                    experience: 0,
-                    baseStatus: 'happy',
-                    tempStatus: '',
-                    streak: 0,
-                    lastCompletedDate: null,
-                    roomId: gameRef.roomId,
-                    createdAt: DateTime.now(),
-                    frequencyCount: frequencyCount,
-                    frequencyPeriod: frequencyPeriod,
-                    scheduleTimes: habit.scheduleTimes, // conserva horarios
-                  );
+                  final editable = currentHabit;
                   Navigator.push(
                     ctx,
                     MaterialPageRoute(
@@ -458,10 +489,13 @@ class HabitPetComponent extends PositionComponent
                 child: const Text('Editar'),
               ),
               ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  _completeNow(); // completa ahora + reprograma notis
-                },
+                onPressed:
+                    _period.isGoalMet
+                        ? null
+                        : () {
+                          Navigator.pop(ctx);
+                          _completeNow(); // completa ahora + reprograma notis
+                        },
                 child: const Text('Completar ahora'),
               ),
             ],

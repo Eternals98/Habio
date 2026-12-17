@@ -15,6 +15,7 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
 
   late final CreateHabitUseCase _create;
   late final UpdateHabitUseCase _update;
+  late final UpdateHabitProgressUseCase _updateProgress;
   late final DeleteHabitUseCase _delete;
   late final GetHabitsByRoomUseCase _getByRoom;
   late final LevelUpHabitUseCase _levelUp;
@@ -32,6 +33,7 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
 
     _create = CreateHabitUseCase(_repository);
     _update = UpdateHabitUseCase(_repository);
+    _updateProgress = UpdateHabitProgressUseCase(_repository);
     _delete = DeleteHabitUseCase(_repository);
     _getByRoom = GetHabitsByRoomUseCase(_repository);
     _levelUp = LevelUpHabitUseCase(_repository);
@@ -83,6 +85,10 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
     await _update(habit);
   }
 
+  Future<void> updateProgress(Habit habit) async {
+    await _updateProgress(habit);
+  }
+
   Future<void> deleteHabit(Habit habit) async {
     await _delete(habit);
   }
@@ -116,27 +122,7 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
       life: habit.life,
     );
 
-    final updated = Habit(
-      id: habit.id,
-      name: habit.name,
-      petType: habit.petType,
-      goal: habit.goal,
-      progress: habit.progress,
-      personalityId: habit.personalityId,
-      life: habit.life,
-      points: habit.points,
-      level: habit.level,
-      experience: habit.experience,
-      baseStatus: newStatus,
-      tempStatus: habit.tempStatus,
-      streak: habit.streak,
-      lastCompletedDate: habit.lastCompletedDate,
-      roomId: habit.roomId,
-      createdAt: habit.createdAt,
-      frequencyCount: habit.frequencyCount,
-      scheduleTimes: habit.scheduleTimes,
-      frequencyPeriod: habit.frequencyPeriod,
-    );
+    final updated = habit.copyWith(baseStatus: newStatus);
 
     await _update(updated);
   }

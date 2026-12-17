@@ -22,6 +22,15 @@ class HabitRepositoryImpl implements HabitRepository {
     await remoteDatasource.updateHabit(model);
   }
 
+  @override
+  Future<void> updateProgress(Habit habit) async {
+    await remoteDatasource.updateProgress(
+      habit.id,
+      habit.roomId,
+      HabitMapper.toModel(habit).toProgressMap(),
+    );
+  }
+
 @override
   Future<void> deleteHabit(Habit habit) async {
     await remoteDatasource.deleteHabit(habit.id, habit.roomId);

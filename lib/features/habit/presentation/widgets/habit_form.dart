@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:per_habit/features/game/components/pet/pet_tracker.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/presentation/controllers/habit_provider.dart';
 import 'package:per_habit/features/habit/presentation/widgets/pet_type_selector.dart';
@@ -148,6 +149,13 @@ class _HabitFormState extends ConsumerState<HabitForm> {
       tempStatus: widget.initialHabit?.tempStatus ?? '',
       streak: widget.initialHabit?.streak ?? 0,
       lastCompletedDate: widget.initialHabit?.lastCompletedDate,
+      failCount: widget.initialHabit?.failCount ?? 0,
+      // Si cambia de día a semana (o al revés), el progreso pasa al periodo
+      // actual: un lunes leído como día contaría faltas que no existen.
+      periodStart:
+          widget.initialHabit?.frequencyPeriod == period.id
+              ? widget.initialHabit?.periodStart
+              : PeriodTracker.periodStartOf(DateTime.now(), period.id),
       roomId: widget.roomId,
       createdAt: widget.initialHabit?.createdAt ?? DateTime.now(),
       frequencyCount: frequencyCount,

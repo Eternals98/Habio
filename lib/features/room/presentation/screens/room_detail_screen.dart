@@ -45,6 +45,19 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
     if (mounted) setState(() => _room = room);
   }
 
+  Future<void> _saveProgress(Habit habit) async {
+    try {
+      await ref.read(habitControllerProvider.notifier).updateProgress(habit);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(content: Text('No se pudo guardar el progreso.')),
+        );
+    }
+  }
+
   void _onAddHabit() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -183,6 +196,9 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final habitsAsync = ref.watch(habitsByRoomProvider(widget.roomId));
+    ref.listen(habitsByRoomProvider(widget.roomId), (_, next) {
+      next.whenData((habits) => _game?.syncHabits(habits));
+    });
 
     return habitsAsync.when(
       loading:
@@ -195,7 +211,11 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
           ),
       data: (habits) {
         // Crea el juego una sola vez y reutilízalo
-        _game ??= HabioGame(roomId: widget.roomId, initialHabits: habits);
+        _game ??= HabioGame(
+          roomId: widget.roomId,
+          initialHabits: habits,
+          onSaveProgress: _saveProgress,
+        );
 
         return FutureBuilder<void>(
           future: _ensurePreloaded(_game!, habits),
