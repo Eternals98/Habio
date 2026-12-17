@@ -20,7 +20,14 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     final authState = ref.watch(authControllerProvider);
 
     if (authState.user == null) {
-      return const Scaffold(body: Center(child: Text('Sesión no iniciada')));
+      return Scaffold(
+        body: Center(
+          child:
+              authState.loading
+                  ? const CircularProgressIndicator()
+                  : const Text('Sesión no iniciada'),
+        ),
+      );
     }
 
     return Scaffold(
@@ -44,7 +51,13 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                       child: UserProfileForm(profile: profile),
                     ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Error: $error')),
+        error:
+            (_, __) => const Center(
+              child: Text(
+                'Hubo un problema con tu perfil. Revisa tu internet y vuelve a abrir la app.',
+                textAlign: TextAlign.center,
+              ),
+            ),
       ),
     );
   }

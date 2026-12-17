@@ -6,16 +6,29 @@ import 'package:per_habit/features/auth/presentation/controllers/auth_providers.
 
 import '../../../../core/theme/app_colors.dart';
 
-class ResetPasswordScreen extends ConsumerWidget {
+class ResetPasswordScreen extends ConsumerStatefulWidget {
   const ResetPasswordScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ResetPasswordScreen> createState() =>
+      _ResetPasswordScreenState();
+}
+
+class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
+  final emailController = TextEditingController();
+  final formKey = GlobalKey<FormState>();
+  String? _error;
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final controller = ref.read(authControllerProvider.notifier);
-
-    final emailController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final backgroundColor =
@@ -95,13 +108,19 @@ class ResetPasswordScreen extends ConsumerWidget {
                         : () async {
                             if (!formKey.currentState!.validate()) return;
                             final email = emailController.text.trim();
+                            setState(() => _error = null);
                             await controller.resetPassword(email);
+                            if (!mounted) return;
 
-                            if (ref.read(authControllerProvider).error == null) {
+                            final error =
+                                ref.read(authControllerProvider).error;
+                            if (error != null) {
+                              setState(() => _error = error);
+                            } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                      'Enlace de recuperación enviado al correo.'),
+                                      'Si ese correo tiene cuenta, te llegará un enlace.'),
                                 ),
                               );
                               context.pop(); // Vuelve al login
@@ -134,10 +153,10 @@ class ResetPasswordScreen extends ConsumerWidget {
                   ),
                 ),
 
-                if (authState.error != null) ...[
+                if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(
-                    authState.error!,
+                    _error!,
                     style: const TextStyle(color: Colors.red),
                   ),
                 ],

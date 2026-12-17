@@ -6,58 +6,50 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:per_habit/core/theme/app_colors.dart';
 import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
 
-class LoginForm extends ConsumerWidget {
+class LoginForm extends ConsumerStatefulWidget {
   const LoginForm({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authControllerProvider);
-    final authController = ref.read(authControllerProvider.notifier);
+  ConsumerState<LoginForm> createState() => _LoginFormState();
+}
 
-    final emailController = TextEditingController();
-    final passwordController = TextEditingController();
-    final emailFocus = FocusNode();
-    final passwordFocus = FocusNode();
-    final formKey = GlobalKey<FormState>();
+class _LoginFormState extends ConsumerState<LoginForm> {
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final emailFocus = FocusNode();
+  final passwordFocus = FocusNode();
+  final formKey = GlobalKey<FormState>();
+  String? _error;
 
-    Future<void> handleAuth() async {
-      if (!formKey.currentState!.validate()) return;
-      final email = emailController.text.trim();
-      final password = passwordController.text.trim();
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    emailFocus.dispose();
+    passwordFocus.dispose();
+    super.dispose();
+  }
 
-      await authController.login(email, password);
-      final user = ref.read(authControllerProvider).user;
-      final error = ref.read(authControllerProvider).error;
+  Future<void> handleAuth() async {
+    if (!formKey.currentState!.validate()) return;
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
 
-      if (user != null) {
-        context.goNamed('home');
-      } else if (error != null &&
-          error.toLowerCase().contains('invalid-credential')) {
-        showDialog(
-          context: context,
-          builder:
-              (_) => AlertDialog(
-                title: const Text('Ups 😥'),
-                content: const Text(
-                  'Usuario no encontrado.\nVerifica tu correo o regístrate.',
-                ),
-                actions: [
-                  TextButton(
-                    child: const Text('Registrarme'),
-                    onPressed: () {
-                      Navigator.pop(context);
-                      context.go('/register');
-                    },
-                  ),
-                  TextButton(
-                    child: const Text('Volver'),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-        );
-      }
+    setState(() => _error = null);
+    await ref.read(authControllerProvider.notifier).login(email, password);
+    if (!mounted) return;
+
+    final error = ref.read(authControllerProvider).error;
+    if (error == null) {
+      context.goNamed('home');
+    } else {
+      setState(() => _error = error);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
 
     return Form(
       key: formKey,
@@ -168,6 +160,10 @@ class LoginForm extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
+          if (_error != null) ...[
+            Text(_error!, style: const TextStyle(color: Colors.red)),
+            const SizedBox(height: 12),
+          ],
           // Login Button
           SizedBox(
             width: double.infinity,

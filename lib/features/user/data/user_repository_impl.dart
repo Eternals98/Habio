@@ -9,19 +9,15 @@ class UserRepositoryImpl implements UserRepository {
   UserRepositoryImpl(this._datasource);
 
   @override
-  Future<void> createUserProfile(UserProfile profile) {
+  Future<UserProfile> createUserProfile(UserProfile profile) async {
     final model = UserProfileMapper.toModel(profile);
-    return _datasource.createUser(model);
+    return UserProfileMapper.fromModel(await _datasource.createUser(model));
   }
 
   @override
   Future<UserProfile?> getUserProfile(String uid) async {
-    try {
-      final model = await _datasource.getUser(uid);
-      return UserProfileMapper.fromModel(model!);
-    } catch (e) {
-      return null; // Devolver null si no se encuentra el perfil
-    }
+    final model = await _datasource.getUser(uid);
+    return model == null ? null : UserProfileMapper.fromModel(model);
   }
 
   @override
