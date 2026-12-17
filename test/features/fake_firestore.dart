@@ -27,7 +27,12 @@ class FakeFirestore extends Fake implements FirebaseFirestore {
         continue;
       }
       final delegate = FieldValuePlatform.getDelegate(value) as dynamic;
-      doc[key] = switch ('${delegate.type}'.split('.').last) {
+      final type = '${delegate.type}'.split('.').last;
+      if (type == 'delete') {
+        doc.remove(key);
+        continue;
+      }
+      doc[key] = switch (type) {
         'arrayUnion' => {...?doc[key] as List?, ...delegate.value}.toList(),
         'incrementInteger' => (doc[key] ?? 0) + delegate.value,
         _ => throw UnimplementedError('${delegate.type}'),
@@ -71,6 +76,39 @@ class _Collection extends Fake implements CollectionReference<Json> {
 
   @override
   DocumentReference<Json> doc([String? id]) => _Doc(db, '$path/$id');
+
+  bool _isChild(String docPath) =>
+      docPath.startsWith('$path/') &&
+      !docPath.substring(path.length + 1).contains('/');
+
+  @override
+  Stream<QuerySnapshot<Json>> snapshots({
+    bool includeMetadataChanges = false,
+    ListenSource source = ListenSource.defaultSource,
+  }) async* {
+    QuerySnapshot<Json> snapshot() => _QuerySnapshot([
+      for (final MapEntry(:key, :value) in db.docs.entries)
+        if (_isChild(key)) _QueryDoc(key.split('/').last, value),
+    ]);
+    yield snapshot();
+    yield* db._changes.stream.where(_isChild).map((_) => snapshot());
+  }
+}
+
+class _QuerySnapshot extends Fake implements QuerySnapshot<Json> {
+  @override
+  final List<QueryDocumentSnapshot<Json>> docs;
+  _QuerySnapshot(this.docs);
+}
+
+class _QueryDoc extends Fake implements QueryDocumentSnapshot<Json> {
+  @override
+  final String id;
+  final Json _data;
+  _QueryDoc(this.id, this._data);
+
+  @override
+  Json data() => _data;
 }
 
 class _Doc extends Fake implements DocumentReference<Json> {
@@ -82,6 +120,12 @@ class _Doc extends Fake implements DocumentReference<Json> {
   @override
   CollectionReference<Json> collection(String name) =>
       _Collection(db, '$path/$name');
+
+  @override
+  Future<void> set(Json data, [SetOptions? options]) async {
+    expect(options?.merge, isTrue);
+    db.write(path, data);
+  }
 
   @override
   Future<void> update(Map<Object, Object?> data) async {

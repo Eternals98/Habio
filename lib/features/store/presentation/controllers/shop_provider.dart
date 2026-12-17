@@ -34,9 +34,12 @@ final shopRepositoryProvider = Provider<ShopRepository>((ref) {
   return repo_impl.ShopRepositoryImpl(datasource);
 });
 
+/// Tienda de HabiPoints: las entradas de dinero real van en otra tienda.
 final shopItemsStreamProvider = StreamProvider<List<ShopItem>>((ref) {
   final repository = ref.read(shopRepositoryProvider);
-  return repository.watchShopItems();
+  return repository.watchShopItems().map(
+    (items) => items.where((item) => item.moneda == 'habipoints').toList(),
+  );
 });
 
 /// Lectura puntual (one-shot)

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -8,6 +9,7 @@ import 'package:per_habit/firebase_options.dart';
 import 'package:per_habit/core/routes/app_routes.dart'; // GoRouter configurado en tu app
 import 'package:per_habit/features/notification/data/notification_services.dart'; // LocalNotifications
 import 'package:per_habit/features/user/domain/entities/user_profile.dart';
+import 'package:per_habit/features/store/data/datasources/shop_datasource.dart';
 import 'package:per_habit/features/store/presentation/controllers/shop_provider.dart'; // si lo necesitas en arranque
 
 /// Proveedor global que expone el perfil de usuario autenticado
@@ -38,6 +40,13 @@ Future<void> main() async {
   // 3) Enlaza el estado de auth para programar/cancelar la ruleta diaria automáticamente.
   FirebaseAuth.instance.authStateChanges().listen((user) async {
     if (user != null) {
+      // Pasa el inventario antiguo al nuevo. Si falla, se reintenta en la
+      // próxima entrada.
+      ShopDatasourceImpl(
+        FirebaseFirestore.instance,
+      ).migrateLegacyInventory(user.uid).catchError((Object e) {
+        debugPrint('No se pudo migrar el inventario: $e');
+      });
       // Programa un recordatorio diario a las 9:00 con payload para deep-link
       await LocalNotifications.scheduleDailyWheelReminder(
         uid: user.uid,

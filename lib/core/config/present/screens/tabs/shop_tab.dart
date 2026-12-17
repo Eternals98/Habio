@@ -34,7 +34,9 @@ class ShopTab extends ConsumerWidget {
                       : 'Contenido: ${p.content.map((c) => '${c.nombre} (x${c.cantidad})').join(', ')}';
               return Card(
                 child: ListTile(
-                  title: Text('${p.name}  •  ${p.price} HP'),
+                  title: Text(
+                    '${p.name}  •  ${p.price} ${p.moneda == 'dinero' ? '(dinero real)' : 'HP'}',
+                  ),
                   subtitle: Text(
                     '${p.description}\n${p.isOffer ? 'Oferta · ' : ''}${p.isBundle ? 'Paquete · ' : ''}$contentSummary',
                   ),

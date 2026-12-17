@@ -116,9 +116,15 @@ final statusesProvider = FutureProvider<List<StatusModel>>((ref) async {
 
 // -------------------- RULETA (spins + pool desde catálogo) --------------------
 
+/// Firestore de la app. Las pruebas ponen uno falso.
+final firestoreProvider = Provider<FirebaseFirestore>(
+  (_) => FirebaseFirestore.instance,
+);
+
+/// El inventario del usuario: `users/{uid}/inventory`, uno por objeto.
 final userInventoryStreamProvider =
     StreamProvider.family<List<ItemModel>, String>((ref, uid) {
-      final db = FirebaseFirestore.instance;
+      final db = ref.watch(firestoreProvider);
       return db
           .collection('users')
           .doc(uid)
@@ -140,16 +146,12 @@ final userInventoryStreamProvider =
           );
     });
 
-final _dbProvider = Provider<FirebaseFirestore>(
-  (_) => FirebaseFirestore.instance,
-);
-
 String _todayYmd() => DateFormat('yyyy-MM-dd').format(DateTime.now());
 
 /// Meta de ruleta del usuario (lastSpinYmd, extraSpins)
 final userWheelMetaProvider =
     FutureProvider.family<Map<String, dynamic>, String>((ref, uid) async {
-      final db = ref.read(_dbProvider);
+      final db = ref.read(firestoreProvider);
       final snap =
           await db
               .collection('users')
@@ -178,7 +180,7 @@ final consumeOneSpinProvider = FutureProvider.family<void, String>((
   ref,
   uid,
 ) async {
-  final db = ref.read(_dbProvider);
+  final db = ref.read(firestoreProvider);
   final doc = db.collection('users').doc(uid).collection('wheel').doc('meta');
 
   await db.runTransaction((tx) async {
@@ -200,15 +202,15 @@ final consumeOneSpinProvider = FutureProvider.family<void, String>((
   });
 });
 
+/// Premios que puede dar la ruleta: los que tienen 'ruleta' en `fuentes` (o
+/// `wheelEnabled` si son antiguos y no tienen `fuentes`) y peso positivo.
+List<CatalogItemModel> wheelPool(List<CatalogItemModel> items) =>
+    items.where((c) => c.enRuleta && c.wheelWeight > 0).toList();
+
 /// ✅ wheelPrizePoolProvider -> Stream<List<CatalogItemModel>>
-/// Filtra catálago por wheelEnabled && wheelWeight > 0
 final wheelPrizePoolProvider = StreamProvider<List<CatalogItemModel>>((ref) {
   // Usamos el .stream del StreamProvider existente para encadenar el mapa
-  return ref.watch(catalogItemsStreamProvider.stream).map((items) {
-    return items
-        .where((c) => c.wheelEnabled == true && (c.wheelWeight) > 0)
-        .toList();
-  });
+  return ref.watch(catalogItemsStreamProvider.stream).map(wheelPool);
 });
 
 /// ✅ grantCatalogPrizeProvider(({String uid, String itemId})) -> Future<void>
@@ -218,7 +220,7 @@ final grantCatalogPrizeProvider = FutureProvider.family<
   void,
   ({String uid, String itemId})
 >((ref, args) async {
-  final db = ref.read(_dbProvider);
+  final db = ref.read(firestoreProvider);
 
   // Leemos el item del catálogo (para tener nombre, icono, category…)
   final catSnap = await db.collection('catalogItems').doc(args.itemId).get();

@@ -9,6 +9,7 @@ class ShopItem {
   final bool isOffer; // For 'Ofertas' tab
   final bool isBundle; // True for packages
   final List<Item> content; // Always a List<Item>, single or multiple
+  final String moneda; // 'habipoints' o 'dinero'
 
   ShopItem({
     required this.id,
@@ -19,5 +20,6 @@ class ShopItem {
     this.isOffer = false,
     this.isBundle = false,
     required this.content,
+    this.moneda = 'habipoints',
   });
 }
