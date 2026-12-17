@@ -8,11 +8,13 @@ import 'package:per_habit/features/user/presentation/controllers/user_provider.d
 class DeadPetDialog extends ConsumerStatefulWidget {
   final HabitPetComponent pet;
   final Future<void> Function() onUseCroqueta;
+  final VoidCallback onRescued;
 
   const DeadPetDialog({
     super.key,
     required this.pet,
     required this.onUseCroqueta,
+    required this.onRescued,
   });
 
   @override
@@ -35,7 +37,7 @@ class _DeadPetDialogState extends ConsumerState<DeadPetDialog> {
   }
 
   void _markRescue() {
-    widget.pet.markRescue();
+    if (widget.pet.markRescue()) widget.onRescued();
     if (widget.pet.period.isDead) {
       setState(() {});
     } else {
@@ -70,7 +72,10 @@ class _DeadPetDialogState extends ConsumerState<DeadPetDialog> {
           const SizedBox(height: 8),
           croquetas.when(
             data: (n) => Text('Croquetas especiales: $n'),
-            loading: () => const CircularProgressIndicator(),
+            loading:
+                () => const CircularProgressIndicator(
+                  semanticsLabel: 'Cargando croquetas',
+                ),
             error:
                 (_, __) =>
                     const Text('No se pudo leer cuántas croquetas tienes.'),
@@ -99,7 +104,7 @@ class _DeadPetDialogState extends ConsumerState<DeadPetDialog> {
         if (hasCroquetas)
           ElevatedButton(
             onPressed: _using ? null : _useCroqueta,
-            child: const Text('Usar croqueta'),
+            child: Text(_using ? 'Usando…' : 'Usar croqueta'),
           ),
       ],
     );

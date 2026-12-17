@@ -23,11 +23,16 @@ class HabitRepositoryImpl implements HabitRepository {
   }
 
   @override
-  Future<void> updateProgress(Habit habit, {String? earnedBy}) async {
+  Future<void> updateProgress(
+    Habit habit, {
+    String? earnedBy,
+    bool rescueOnly = false,
+  }) async {
+    final model = HabitMapper.toModel(habit);
     await remoteDatasource.updateProgress(
       habit.id,
       habit.roomId,
-      HabitMapper.toModel(habit).toProgressMap(),
+      rescueOnly ? model.toRescueMap() : model.toProgressMap(),
       earnedBy: earnedBy,
     );
   }

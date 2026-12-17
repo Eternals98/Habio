@@ -87,8 +87,12 @@ class HabitController extends AutoDisposeAsyncNotifier<List<Habit>> {
     await _update(habit);
   }
 
-  Future<void> updateProgress(Habit habit, {String? earnedBy}) async {
-    await _updateProgress(habit, earnedBy: earnedBy);
+  Future<void> updateProgress(
+    Habit habit, {
+    String? earnedBy,
+    bool rescueOnly = false,
+  }) async {
+    await _updateProgress(habit, earnedBy: earnedBy, rescueOnly: rescueOnly);
   }
 
   Future<bool> useCroqueta(Habit habit, String uid) {

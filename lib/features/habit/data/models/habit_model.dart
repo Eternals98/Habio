@@ -151,6 +151,13 @@ class HabitModel {
               : null,
       'failCount': failCount,
       'periodStart': periodStart,
+      ...toRescueMap(),
+    };
+  }
+
+  /// Solo la misión: lo demás podría pisar una mascota ya revivida.
+  Map<String, dynamic> toRescueMap() {
+    return {
       'rescueDays': rescueDays,
       'rescueLastDay': rescueDays == 0 ? null : rescueLastDay,
     };

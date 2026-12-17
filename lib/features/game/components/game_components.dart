@@ -144,9 +144,13 @@ class HabitPetComponent extends PositionComponent
     _period.rescueLastDay,
   );
 
-  void _saveProgress({bool earnedCroqueta = false}) {
+  void _saveProgress({bool earnedCroqueta = false, bool rescueOnly = false}) {
     _lastSaved = _progressState;
-    gameRef.onSaveProgress?.call(currentHabit, earnedCroqueta: earnedCroqueta);
+    gameRef.onSaveProgress?.call(
+      currentHabit,
+      earnedCroqueta: earnedCroqueta,
+      rescueOnly: rescueOnly,
+    );
   }
 
   /// Aplica los datos que llegan de Firestore. Sus avisos ya incluyen los
@@ -225,11 +229,13 @@ class HabitPetComponent extends PositionComponent
     _reprogramNotifications();
   }
 
-  /// Marca hoy en la misión de rescate; el tercer día revive.
-  void markRescue() {
-    if (!_period.markRescue(DateTime.now())) return;
-    _saveProgress();
-    if (!_period.isDead) _onRevived();
+  /// Marca hoy en la misión de rescate. Devuelve true si con ello revive.
+  bool markRescue() {
+    if (!_period.markRescue(DateTime.now())) return false;
+    _saveProgress(rescueOnly: _period.isDead);
+    if (_period.isDead) return false;
+    _onRevived();
+    return true;
   }
 
   void _onRevived() {

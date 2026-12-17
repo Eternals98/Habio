@@ -426,7 +426,8 @@ void main() {
     await tester.tap(find.text('Usar croqueta'));
     await tester.tap(find.text('Usar croqueta'));
     await tester.pump();
-    expect(onPressed(tester, 'Usar croqueta'), isNull);
+    expect(find.text('Usar croqueta'), findsNothing);
+    expect(onPressed(tester, 'Usando…'), isNull);
     final (uid, fields) = datasource.croquetaUses.single;
     expect(uid, 'ana');
     expect(fields, {
@@ -443,6 +444,7 @@ void main() {
     await settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
     expect(datasource.progressWrites, isEmpty);
+    expect(find.text('¡Leer ha revivido!'), findsOneWidget);
 
     await emit(tester, [testHabit()]);
     expectRevived(pets(tester).single);
@@ -501,9 +503,8 @@ void main() {
     await settle(tester);
 
     expect(datasource.progressWrites, hasLength(1));
-    expect(lastWrite()['rescueDays'], 1);
-    expect(lastWrite()['rescueLastDay'], daysAgo(0));
-    expect(lastWrite()['failCount'], 3);
+    expect(lastWrite(), {'rescueDays': 1, 'rescueLastDay': daysAgo(0)});
+    expect(find.text('¡Leer ha revivido!'), findsNothing);
     expect(find.text('Día 1 de 3'), findsOneWidget);
     expect(find.text('Vuelve mañana'), findsOneWidget);
     expect(onPressed(tester, 'Marcar hoy'), isNull);
@@ -528,6 +529,47 @@ void main() {
     expect(onPressed(tester, 'Usar croqueta'), isNotNull);
   });
 
+  // Días 2 y 3 marcados con la croqueta aún en curso.
+  for (final (rescueDays, revives) in [(1, false), (2, true)]) {
+    testWidgets('marcar el día ${rescueDays + 1} con la croqueta en curso', (
+      tester,
+    ) async {
+      users.croquetas['ana'] = Stream.value(1);
+      final dead = deadHabit(rescueDays: rescueDays, rescueLastDay: daysAgo(1));
+      final server = Completer<void>();
+      datasource
+        ..server = (() => server.future)
+        ..stored = dead;
+      await openRoom(tester, [dead]);
+      await tapPet(tester);
+      await tester.tap(find.text('Usar croqueta'));
+      await tester.pump();
+      await tester.tap(find.text('Cerrar'));
+      await settle(tester);
+      await tapPet(tester);
+      await tester.tap(find.text('Marcar hoy'));
+      await settle(tester);
+
+      expect(datasource.progressWrites, hasLength(1));
+      if (revives) {
+        expect(lastWrite()['failCount'], 0);
+        expect(find.text('¡Leer ha revivido!'), findsOneWidget);
+        // Se espera a que se vaya el aviso: la croqueta no debe repetirlo.
+        await tester.pump(const Duration(seconds: 5));
+        await settle(tester);
+      } else {
+        expect(lastWrite(), {'rescueDays': 2, 'rescueLastDay': daysAgo(0)});
+      }
+
+      server.complete();
+      await settle(tester);
+      expect(
+        find.text('¡Leer ha revivido!'),
+        revives ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
   testWidgets('el tercer día revive, celebra una vez y vuelve a moverse', (
     tester,
   ) async {
@@ -545,10 +587,16 @@ void main() {
     final pet = pets(tester).single;
     expectRevived(pet);
     expect(datasource.progressWrites, hasLength(1));
-    expect(lastWrite()['failCount'], 0);
-    expect(lastWrite()['progress'], 0);
-    expect(lastWrite()['rescueDays'], 0);
-    expect(lastWrite()['rescueLastDay'], isNull);
+    expect(lastWrite(), {
+      'progress': 0,
+      'streak': 0,
+      'lastCompletedDate': Timestamp.fromDate(DateTime(2024, 5, 6, 7)),
+      'failCount': 0,
+      'periodStart': daysAgo(0),
+      'rescueDays': 0,
+      'rescueLastDay': null,
+    });
+    expect(find.text('¡Leer ha revivido!'), findsOneWidget);
     expect(pet.currentHabit.level, 4);
     expect(pet.currentHabit.life, 70);
 
@@ -571,6 +619,7 @@ void main() {
     await emit(tester, [testHabit()]);
     final pet = pets(tester).single;
     expectRevived(pet);
+    expect(find.text('¡Leer ha revivido!'), findsNothing);
 
     await settle(tester);
     await settle(tester);
@@ -589,7 +638,14 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(type),
     );
-    expect(inDialog(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester
+          .widget<CircularProgressIndicator>(
+            inDialog(CircularProgressIndicator),
+          )
+          .semanticsLabel,
+      'Cargando croquetas',
+    );
     expect(inDialog(ElevatedButton), findsNothing);
 
     counter.addError(Exception('permission-denied'));

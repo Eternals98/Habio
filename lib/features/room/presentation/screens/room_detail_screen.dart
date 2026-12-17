@@ -35,6 +35,9 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
   Future<void>? _preloadFuture;
   String _preloadKey = '';
 
+  /// Hábitos con una croqueta pedida cuyo regreso no se ha anunciado.
+  final _pendingRevivals = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -57,14 +60,18 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
 
   String? get _uid => ref.read(authControllerProvider).user?.uid;
 
-  Future<void> _saveProgress(Habit habit, {bool earnedCroqueta = false}) async {
+  Future<void> _saveProgress(
+    Habit habit, {
+    bool earnedCroqueta = false,
+    bool rescueOnly = false,
+  }) async {
     final earnedBy = earnedCroqueta ? _uid : null;
     // Sin esperar al guardado: sin conexión no termina hasta recuperarla.
     if (earnedBy != null) _showMessage('¡Ganaste una croqueta especial!');
     try {
       await ref
           .read(habitControllerProvider.notifier)
-          .updateProgress(habit, earnedBy: earnedBy);
+          .updateProgress(habit, earnedBy: earnedBy, rescueOnly: rescueOnly);
     } catch (_) {
       _showMessage('No se pudo guardar el progreso.');
     }
@@ -74,16 +81,24 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
   Future<void> _useCroqueta(Habit habit) async {
     final uid = _uid;
     if (uid == null) return;
+    _pendingRevivals.add(habit.id);
     try {
       final used = await ref
           .read(habitControllerProvider.notifier)
           .useCroqueta(habit, uid);
       if (!used) {
         _showMessage('No se gastó: ya está viva o no te quedan croquetas.');
+      } else if (_pendingRevivals.contains(habit.id)) {
+        _announceRevival(habit);
       }
     } catch (_) {
       _showMessage('No se pudo usar la croqueta. Revisa tu conexión.');
     }
+  }
+
+  void _announceRevival(Habit habit) {
+    _pendingRevivals.remove(habit.id);
+    _showMessage('¡${habit.name} ha revivido!');
   }
 
   void _onDeadPetTap(HabitPetComponent pet) {
@@ -93,6 +108,7 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
           (_) => DeadPetDialog(
             pet: pet,
             onUseCroqueta: () => _useCroqueta(pet.currentHabit),
+            onRescued: () => _announceRevival(pet.currentHabit),
           ),
     );
   }

@@ -155,8 +155,17 @@ class UpdateHabitProgressUseCase {
   UpdateHabitProgressUseCase(this.repository);
 
   /// [earnedBy]: usuario que gana una croqueta especial con este progreso.
-  Future<void> call(Habit habit, {String? earnedBy}) async {
-    await repository.updateProgress(habit, earnedBy: earnedBy);
+  /// [rescueOnly]: guarda solo la misión de rescate.
+  Future<void> call(
+    Habit habit, {
+    String? earnedBy,
+    bool rescueOnly = false,
+  }) async {
+    await repository.updateProgress(
+      habit,
+      earnedBy: earnedBy,
+      rescueOnly: rescueOnly,
+    );
   }
 }
 

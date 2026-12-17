@@ -150,6 +150,21 @@ void main() {
     });
   });
 
+  test('una marca que llega tras revivir en el servidor no la mata', () async {
+    final marked = dead.copyWith(rescueDays: 1, rescueLastDay: daysAgo(0));
+    expect(await UseCroquetaUseCase(repository)(dead, 'ana'), isTrue);
+    final revived = {...db.docs[habitPath]!};
+
+    await repository.updateProgress(marked, rescueOnly: true);
+
+    expect(db.docs[habitPath], {
+      ...revived,
+      'rescueDays': 1,
+      'rescueLastDay': daysAgo(0),
+    });
+    expect(db.docs[habitPath]!['failCount'], 0);
+  });
+
   for (final user in [
     <String, dynamic>{'croquetasEspeciales': 0},
     <String, dynamic>{},
