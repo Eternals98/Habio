@@ -23,6 +23,8 @@ class HabitModel {
   final DateTime? lastCompletedDate;
   final int failCount;
   final String? periodStart;
+  final int rescueDays;
+  final String? rescueLastDay;
   final int frequencyCount;
   final List<String> scheduleTimes;
   final String frequencyPeriod;
@@ -46,6 +48,8 @@ class HabitModel {
     required this.lastCompletedDate,
     required this.failCount,
     required this.periodStart,
+    required this.rescueDays,
+    required this.rescueLastDay,
     required this.frequencyCount,
     required this.scheduleTimes,
     required this.frequencyPeriod,
@@ -74,6 +78,8 @@ class HabitModel {
               : null,
       failCount: (data['failCount'] as num?)?.toInt() ?? 0,
       periodStart: data['periodStart'],
+      rescueDays: (data['rescueDays'] as num?)?.toInt() ?? 0,
+      rescueLastDay: data['rescueLastDay'],
       roomId: data['roomId'] ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       frequencyCount: (data['frequencyCount'] as num?)?.toInt() ?? 1,
@@ -103,6 +109,8 @@ class HabitModel {
               : null,
       failCount: (map['failCount'] as num?)?.toInt() ?? 0,
       periodStart: map['periodStart'],
+      rescueDays: (map['rescueDays'] as num?)?.toInt() ?? 0,
+      rescueLastDay: map['rescueLastDay'],
       roomId: map['roomId'] ?? '',
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       frequencyCount: (map['frequencyCount'] as num?)?.toInt() ?? 1,
@@ -132,7 +140,7 @@ class HabitModel {
     };
   }
 
-  /// Solo los campos que cambian al completar o al cambiar de periodo.
+  /// Solo los campos que cambian al completar, al cambiar de periodo o al revivir.
   Map<String, dynamic> toProgressMap() {
     return {
       'progress': progress,
@@ -143,6 +151,8 @@ class HabitModel {
               : null,
       'failCount': failCount,
       'periodStart': periodStart,
+      'rescueDays': rescueDays,
+      'rescueLastDay': rescueDays == 0 ? null : rescueLastDay,
     };
   }
 }

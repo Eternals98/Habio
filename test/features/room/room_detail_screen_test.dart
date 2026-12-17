@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flame/components.dart';
 import 'package:flame/flame.dart';
 import 'package:flame/game.dart';
@@ -19,10 +20,17 @@ import 'package:per_habit/features/game/habio_game.dart';
 import 'package:per_habit/features/game/widgets/speech_bubble_component.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/presentation/controllers/habit_provider.dart';
+import 'package:per_habit/features/habit/presentation/screens/edit_habit_screen.dart';
+import 'package:per_habit/features/inventary/domain/entities/inventory.dart';
+import 'package:per_habit/features/inventary/domain/repositories/inventary_repository.dart';
+import 'package:per_habit/features/inventary/presentation/controllers/inventary_provider.dart';
+import 'package:per_habit/features/inventary/presentation/screens/inventary_screen.dart';
 import 'package:per_habit/features/room/domain/entities/room.dart';
 import 'package:per_habit/features/room/domain/repositories/room_repository.dart';
 import 'package:per_habit/features/room/presentation/controllers/room_providers.dart';
 import 'package:per_habit/features/room/presentation/screens/room_detail_screen.dart';
+import 'package:per_habit/features/store/presentation/controllers/shop_provider.dart';
+import 'package:per_habit/features/user/domain/entities/user_profile.dart';
 import 'package:per_habit/features/user/domain/repositories/user_repository.dart';
 import 'package:per_habit/features/user/presentation/controllers/user_provider.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
@@ -31,11 +39,27 @@ import 'package:timezone/timezone.dart' as tz;
 import '../habit/fake_habit_datasource.dart';
 
 class _FakeAuth extends Fake implements AuthRepository {
+  final events = StreamController<AuthUser?>.broadcast();
+
   @override
-  Stream<AuthUser?> authStateChanges() => Stream.value(null);
+  Stream<AuthUser?> authStateChanges() async* {
+    yield const AuthUser(uid: 'ana', email: 'ana@test.com');
+    yield* events.stream;
+  }
 }
 
-class _FakeUsers extends Fake implements UserRepository {}
+class _FakeUsers extends Fake implements UserRepository {
+  final croquetas = {'ana': Stream.value(0)};
+
+  @override
+  Stream<int> watchCroquetas(String uid) => croquetas[uid]!;
+}
+
+class _FakeInventory extends Fake implements InventarioRepository {
+  @override
+  Stream<Inventario> getInventoryByUser(String userId) =>
+      Stream.value(Inventario(userId: userId));
+}
 
 class _FakeRooms extends Fake implements RoomRepository {
   @override
@@ -54,12 +78,16 @@ void main() {
   const channel = MethodChannel('dexterous.com/flutter/local_notifications');
   final notificationCalls = <String>[];
   late FakeHabitDatasource datasource;
+  late _FakeAuth auth;
+  late _FakeUsers users;
 
   setUp(() {
     tzdata.initializeTimeZones();
     tz.setLocalLocation(tz.UTC);
     notificationCalls.clear();
     datasource = FakeHabitDatasource();
+    auth = _FakeAuth();
+    users = _FakeUsers();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           notificationCalls.add(call.method);
@@ -91,6 +119,25 @@ void main() {
     await settle(tester);
   }
 
+  Widget app(Widget home) => ProviderScope(
+    overrides: [
+      habitDatasourceProvider.overrideWithValue(datasource),
+      roomRepositoryProvider.overrideWithValue(_FakeRooms()),
+      authRepositoryProvider.overrideWithValue(auth),
+      userRepositoryProvider.overrideWithValue(users),
+      inventoryRepositoryProvider.overrideWithValue(_FakeInventory()),
+      userStreamProvider.overrideWith(
+        (ref, uid) => Stream.value(UserProfile.initial(id: uid, email: '')),
+      ),
+      userInventoryStreamProvider.overrideWith(
+        (ref, uid) => const Stream.empty(),
+      ),
+      petTypesProvider.overrideWith((ref) async => []),
+      personalitiesProvider.overrideWith((ref) async => []),
+    ],
+    child: MaterialApp(home: home),
+  );
+
   Future<void> openRoom(WidgetTester tester, List<Habit> habits) async {
     final image = await tester.runAsync(() {
       final recorder = ui.PictureRecorder();
@@ -99,19 +146,7 @@ void main() {
     });
     Flame.images.add('pets/teddy_full.png', image!);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          habitDatasourceProvider.overrideWithValue(datasource),
-          roomRepositoryProvider.overrideWithValue(_FakeRooms()),
-          authRepositoryProvider.overrideWithValue(_FakeAuth()),
-          userRepositoryProvider.overrideWithValue(_FakeUsers()),
-          petTypesProvider.overrideWith((ref) async => []),
-          personalitiesProvider.overrideWith((ref) async => []),
-        ],
-        child: const MaterialApp(home: RoomDetailsScreen(roomId: 'sala')),
-      ),
-    );
+    await tester.pumpWidget(app(const RoomDetailsScreen(roomId: 'sala')));
     await emit(tester, habits);
   }
 
@@ -212,7 +247,7 @@ void main() {
     expect(datasource.progressWrites, isEmpty);
   });
 
-  testWidgets('la muerta se queda quieta, callada y solo ofrece Cerrar', (
+  testWidgets('la muerta se queda quieta, callada y no se edita ni completa', (
     tester,
   ) async {
     await openRoom(tester, [testHabit(failCount: 3, periodStart: daysAgo(9))]);
@@ -318,5 +353,281 @@ void main() {
     expect(datasource.fullWrites.single.frequencyPeriod, 'day');
     expect(datasource.fullWrites.single.progress, 1);
     expect(datasource.fullWrites.single.periodStart, daysAgo(0));
+  });
+
+  Habit deadHabit({int rescueDays = 0, String? rescueLastDay}) => testHabit(
+    failCount: 3,
+    periodStart: daysAgo(9),
+    rescueDays: rescueDays,
+    rescueLastDay: rescueLastDay,
+  );
+
+  VoidCallback? onPressed(WidgetTester tester, String label) =>
+      tester
+          .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, label))
+          .onPressed;
+
+  void expectRevived(HabitPetComponent pet) {
+    expect(pet.period.isDead, isFalse);
+    expect(visual(pet).current, PetAnim.celebrate);
+    expect(pet.children.whereType<SpeechBubbleComponent>(), hasLength(1));
+    expect(notificationCalls, contains('zonedSchedule'));
+  }
+
+  testWidgets('con la racha 7 se guarda la croqueta con el progreso y avisa', (
+    tester,
+  ) async {
+    datasource.server = () => Completer<void>().future; // sin conexión
+    await openRoom(tester, [testHabit(streak: 6)]);
+    await tapPet(tester);
+    expect(
+      find.text('Próxima croqueta especial: falta 1 meta seguida'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Completar ahora'));
+    await settle(tester);
+
+    expect(datasource.progressWrites, hasLength(1));
+    expect(lastWrite()['streak'], 7);
+    expect(datasource.earnedBy, ['ana']);
+    expect(find.text('¡Ganaste una croqueta especial!'), findsOneWidget);
+  });
+
+  testWidgets('completar sin ganar no toca al usuario', (tester) async {
+    await openRoom(tester, [testHabit(streak: 3)]);
+    await tapPet(tester);
+    expect(
+      find.text('Próxima croqueta especial: faltan 4 metas seguidas'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Completar ahora'));
+    await settle(tester);
+
+    expect(datasource.earnedBy, [null]);
+    expect(find.text('¡Ganaste una croqueta especial!'), findsNothing);
+  });
+
+  testWidgets('con croquetas, un doble toque usa una y revive en la sala', (
+    tester,
+  ) async {
+    users.croquetas['ana'] = Stream.value(2);
+    final server = Completer<void>();
+    datasource
+      ..server = (() => server.future)
+      ..stored = deadHabit();
+    await openRoom(tester, [deadHabit()]);
+    await tapPet(tester);
+
+    expect(find.text('Murió tras 3 periodos sin cumplir.'), findsOneWidget);
+    expect(find.text('Croquetas especiales: 2'), findsOneWidget);
+    expect(find.text('Marcar hoy'), findsNothing);
+    expect(find.text('Cerrar'), findsOneWidget);
+
+    await tester.tap(find.text('Usar croqueta'));
+    await tester.tap(find.text('Usar croqueta'));
+    await tester.pump();
+    expect(onPressed(tester, 'Usar croqueta'), isNull);
+    final (uid, fields) = datasource.croquetaUses.single;
+    expect(uid, 'ana');
+    expect(fields, {
+      'progress': 0,
+      'streak': 0,
+      'lastCompletedDate': Timestamp.fromDate(DateTime(2024, 5, 6, 7)),
+      'failCount': 0,
+      'periodStart': daysAgo(0),
+      'rescueDays': 0,
+      'rescueLastDay': null,
+    });
+
+    server.complete();
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(datasource.progressWrites, isEmpty);
+
+    await emit(tester, [testHabit()]);
+    expectRevived(pets(tester).single);
+  });
+
+  testWidgets('si falla al usar la croqueta avisa y sigue muerta', (
+    tester,
+  ) async {
+    users.croquetas['ana'] = Stream.value(1);
+    datasource
+      ..server = (() async => throw Exception('unavailable'))
+      ..stored = deadHabit();
+    await openRoom(tester, [deadHabit()]);
+    await tapPet(tester);
+    await tester.tap(find.text('Usar croqueta'));
+    await settle(tester);
+
+    expect(
+      find.text('No se pudo usar la croqueta. Revisa tu conexión.'),
+      findsOneWidget,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(pets(tester).single.period.isDead, isTrue);
+    expect(datasource.progressWrites, isEmpty);
+  });
+
+  testWidgets('si ya la revivió otro, no gasta la croqueta', (tester) async {
+    users.croquetas['ana'] = Stream.value(1);
+    datasource.stored = testHabit();
+    await openRoom(tester, [deadHabit()]);
+    await tapPet(tester);
+    await tester.tap(find.text('Usar croqueta'));
+    await settle(tester);
+
+    expect(datasource.croquetaUses, [('ana', null)]);
+    expect(
+      find.text('No se gastó: ya está viva o no te quedan croquetas.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('sin croquetas se marca la misión una vez al día', (
+    tester,
+  ) async {
+    datasource.server = () => Completer<void>().future; // sin conexión
+    await openRoom(tester, [deadHabit()]);
+    await tapPet(tester);
+
+    expect(find.text('Croquetas especiales: 0'), findsOneWidget);
+    expect(find.text('Usar croqueta'), findsNothing);
+    expect(find.text('Día 1 de 3'), findsOneWidget);
+    expect(find.text('Vuelve mañana'), findsNothing);
+
+    await tester.tap(find.text('Marcar hoy'));
+    await tester.tap(find.text('Marcar hoy'));
+    await settle(tester);
+
+    expect(datasource.progressWrites, hasLength(1));
+    expect(lastWrite()['rescueDays'], 1);
+    expect(lastWrite()['rescueLastDay'], daysAgo(0));
+    expect(lastWrite()['failCount'], 3);
+    expect(find.text('Día 1 de 3'), findsOneWidget);
+    expect(find.text('Vuelve mañana'), findsOneWidget);
+    expect(onPressed(tester, 'Marcar hoy'), isNull);
+
+    // El eco de Firestore no cambia ni guarda nada.
+    await emit(tester, [pets(tester).single.currentHabit]);
+    expect(datasource.progressWrites, hasLength(1));
+  });
+
+  testWidgets('ya marcado hoy: no se puede marcar, aunque haya croquetas', (
+    tester,
+  ) async {
+    users.croquetas['ana'] = Stream.value(1);
+    await openRoom(tester, [
+      deadHabit(rescueDays: 2, rescueLastDay: daysAgo(0)),
+    ]);
+    await tapPet(tester);
+
+    expect(find.text('Día 2 de 3'), findsOneWidget);
+    expect(find.text('Vuelve mañana'), findsOneWidget);
+    expect(onPressed(tester, 'Marcar hoy'), isNull);
+    expect(onPressed(tester, 'Usar croqueta'), isNotNull);
+  });
+
+  testWidgets('el tercer día revive, celebra una vez y vuelve a moverse', (
+    tester,
+  ) async {
+    await openRoom(tester, [
+      deadHabit(rescueDays: 2, rescueLastDay: daysAgo(1)),
+    ]);
+    await tapPet(tester);
+    expect(find.text('Día 3 de 3'), findsOneWidget);
+    final x = pets(tester).single.position.x;
+    await tester.tap(find.text('Marcar hoy'));
+    await tester.tap(find.text('Marcar hoy'), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final pet = pets(tester).single;
+    expectRevived(pet);
+    expect(datasource.progressWrites, hasLength(1));
+    expect(lastWrite()['failCount'], 0);
+    expect(lastWrite()['progress'], 0);
+    expect(lastWrite()['rescueDays'], 0);
+    expect(lastWrite()['rescueLastDay'], isNull);
+    expect(pet.currentHabit.level, 4);
+    expect(pet.currentHabit.life, 70);
+
+    for (var i = 0; i < 2; i++) {
+      await settle(tester);
+    }
+    expect(pet.position.x, isNot(x));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(RoomDetailsScreen), findsOneWidget);
+
+    await emit(tester, [pet.currentHabit]);
+    expect(visual(pet).current, isNot(PetAnim.celebrate));
+    expect(datasource.progressWrites, hasLength(1));
+  });
+
+  testWidgets('revive una sola vez si el cambio llega de otro dispositivo', (
+    tester,
+  ) async {
+    await openRoom(tester, [deadHabit()]);
+    await emit(tester, [testHabit()]);
+    final pet = pets(tester).single;
+    expectRevived(pet);
+
+    await settle(tester);
+    await settle(tester);
+    await emit(tester, [testHabit()]);
+    expect(visual(pet).current, isNot(PetAnim.celebrate));
+    expect(datasource.progressWrites, isEmpty);
+  });
+
+  testWidgets('el diálogo avisa si el contador carga o falla', (tester) async {
+    final counter = StreamController<int>();
+    users.croquetas['ana'] = counter.stream;
+    await openRoom(tester, [deadHabit()]);
+    await tapPet(tester);
+
+    Finder inDialog(Type type) => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(type),
+    );
+    expect(inDialog(CircularProgressIndicator), findsOneWidget);
+    expect(inDialog(ElevatedButton), findsNothing);
+
+    counter.addError(Exception('permission-denied'));
+    await settle(tester);
+    expect(
+      find.text('No se pudo leer cuántas croquetas tienes.'),
+      findsOneWidget,
+    );
+    expect(inDialog(ElevatedButton), findsNothing);
+    expect(find.text('Cerrar'), findsOneWidget);
+  });
+
+  testWidgets('editar conserva la misión', (tester) async {
+    await tester.pumpWidget(
+      app(
+        EditHabitScreen(
+          habit: deadHabit(rescueDays: 2, rescueLastDay: daysAgo(1)),
+        ),
+      ),
+    );
+    await settle(tester);
+    await saveForm(tester);
+
+    expect(datasource.fullWrites.single.rescueDays, 2);
+    expect(datasource.fullWrites.single.rescueLastDay, daysAgo(1));
+  });
+
+  testWidgets('el inventario muestra las croquetas de la cuenta abierta', (
+    tester,
+  ) async {
+    users.croquetas['beto'] = Stream.value(3);
+    await tester.pumpWidget(app(const InventaryScreen()));
+    await settle(tester);
+    expect(find.text('Croquetas especiales'), findsOneWidget);
+    expect(find.text('Cantidad: 0'), findsOneWidget);
+
+    auth.events.add(const AuthUser(uid: 'beto', email: 'beto@test.com'));
+    await settle(tester);
+    expect(find.text('Cantidad: 3'), findsOneWidget);
   });
 }

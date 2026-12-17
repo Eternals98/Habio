@@ -7,7 +7,14 @@ abstract class HabitDatasource {
   Future<void> updateProgress(
     String habitId,
     String roomId,
-    Map<String, dynamic> fields,
+    Map<String, dynamic> fields, {
+    String? earnedBy,
+  });
+  Future<bool> useCroqueta(
+    String habitId,
+    String roomId,
+    String uid,
+    Map<String, dynamic>? Function(HabitModel current) revive,
   );
   Future<void> deleteHabit(String habitId, String roomId);
   Stream<List<HabitModel>> getHabitsByRoom(String roomId);
@@ -44,15 +51,58 @@ class HabitDatasourceImpl implements HabitDatasource {
   Future<void> updateProgress(
     String habitId,
     String roomId,
-    Map<String, dynamic> fields,
-  ) async {
+    Map<String, dynamic> fields, {
+    String? earnedBy,
+  }) async {
     final docRef = firestore
         .collection('rooms')
         .doc(roomId)
         .collection('habits')
         .doc(habitId);
 
-    await docRef.update(fields);
+    if (earnedBy == null) {
+      await docRef.update(fields);
+      return;
+    }
+
+    // Un lote funciona sin conexión y guarda los dos o ninguno.
+    final batch =
+        firestore.batch()
+          ..update(docRef, fields)
+          ..set(firestore.collection('users').doc(earnedBy), {
+            'croquetasEspeciales': FieldValue.increment(1),
+          }, SetOptions(merge: true));
+    await batch.commit();
+  }
+
+  @override
+  Future<bool> useCroqueta(
+    String habitId,
+    String roomId,
+    String uid,
+    Map<String, dynamic>? Function(HabitModel current) revive,
+  ) {
+    final habitRef = firestore
+        .collection('rooms')
+        .doc(roomId)
+        .collection('habits')
+        .doc(habitId);
+    final userRef = firestore.collection('users').doc(uid);
+
+    return firestore.runTransaction((tx) async {
+      final habit = (await tx.get(habitRef)).data();
+      final user = (await tx.get(userRef)).data();
+      final croquetas = (user?['croquetasEspeciales'] as num?)?.toInt() ?? 0;
+      if (habit == null || croquetas < 1) return false;
+
+      final fields = revive(HabitModel.fromMap(habitId, habit));
+      if (fields == null) return false;
+
+      tx
+        ..update(habitRef, fields)
+        ..update(userRef, {'croquetasEspeciales': croquetas - 1});
+      return true;
+    });
   }
 
   @override

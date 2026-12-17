@@ -13,9 +13,11 @@ void main() {
     streak: 2,
     failCount: 1,
     periodStart: '2026-03-10',
+    rescueDays: 2,
+    rescueLastDay: '2026-03-09',
   );
 
-  test('guardar el progreso escribe solo sus 5 campos', () async {
+  test('guardar el progreso escribe solo sus 7 campos', () async {
     final datasource = FakeHabitDatasource();
     await HabitRepositoryImpl(datasource).updateProgress(habit);
 
@@ -28,7 +30,10 @@ void main() {
       'lastCompletedDate': Timestamp.fromDate(DateTime(2024, 5, 6, 7)),
       'failCount': 1,
       'periodStart': '2026-03-10',
+      'rescueDays': 2,
+      'rescueLastDay': '2026-03-09',
     });
+    expect(datasource.earnedBy, [null]);
   });
 
   test(
@@ -38,17 +43,23 @@ void main() {
       final read = HabitMapper.toEntity(HabitModel.fromMap('h1', map));
       expect(read.failCount, 1);
       expect(read.periodStart, '2026-03-10');
+      expect(read.rescueDays, 2);
+      expect(read.rescueLastDay, '2026-03-09');
 
       map
         ..remove('failCount')
-        ..remove('periodStart');
+        ..remove('periodStart')
+        ..remove('rescueDays')
+        ..remove('rescueLastDay');
       final old = HabitModel.fromMap('h1', map);
       expect(old.failCount, 0);
       expect(old.periodStart, isNull);
+      expect(old.rescueDays, 0);
+      expect(old.rescueLastDay, isNull);
     },
   );
 
-  test('los casos de uso no pierden las faltas ni el periodo', () async {
+  test('los casos de uso conservan faltas, periodo y misión', () async {
     final datasource = FakeHabitDatasource();
     final repository = HabitRepositoryImpl(datasource);
     final levelUp = LevelUpHabitUseCase(repository);
@@ -79,6 +90,8 @@ void main() {
       expect(saved.failCount, 1);
       expect(saved.periodStart, '2026-03-10');
       expect(saved.streak, 2);
+      expect(saved.rescueDays, 2);
+      expect(saved.rescueLastDay, '2026-03-09');
     }
   });
 }

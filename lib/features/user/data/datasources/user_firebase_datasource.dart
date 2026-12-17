@@ -21,6 +21,15 @@ class UserFirestoreDatasource {
     return UserProfileModel.fromMap(doc.data()!, doc.id);
   }
 
+  Stream<int> watchCroquetas(String uid) {
+    return _usersRef
+        .doc(uid)
+        .snapshots()
+        .map(
+          (doc) => (doc.data()?['croquetasEspeciales'] as num?)?.toInt() ?? 0,
+        );
+  }
+
   Future<void> updateUser(UserProfileModel user) async {
     // El inventario y los puntos los guardan la tienda y la ruleta: aquí se
     // pisarían con valores viejos.

@@ -156,6 +156,8 @@ class _HabitFormState extends ConsumerState<HabitForm> {
           widget.initialHabit?.frequencyPeriod == period.id
               ? widget.initialHabit?.periodStart
               : PeriodTracker.periodStartOf(DateTime.now(), period.id),
+      rescueDays: widget.initialHabit?.rescueDays ?? 0,
+      rescueLastDay: widget.initialHabit?.rescueLastDay,
       roomId: widget.roomId,
       createdAt: widget.initialHabit?.createdAt ?? DateTime.now(),
       frequencyCount: frequencyCount,

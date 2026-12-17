@@ -23,12 +23,27 @@ class HabitRepositoryImpl implements HabitRepository {
   }
 
   @override
-  Future<void> updateProgress(Habit habit) async {
+  Future<void> updateProgress(Habit habit, {String? earnedBy}) async {
     await remoteDatasource.updateProgress(
       habit.id,
       habit.roomId,
       HabitMapper.toModel(habit).toProgressMap(),
+      earnedBy: earnedBy,
     );
+  }
+
+  @override
+  Future<bool> useCroqueta(
+    Habit habit,
+    String uid,
+    Habit? Function(Habit current) revive,
+  ) {
+    return remoteDatasource.useCroqueta(habit.id, habit.roomId, uid, (model) {
+      final revived = revive(HabitMapper.toEntity(model));
+      return revived == null
+          ? null
+          : HabitMapper.toModel(revived).toProgressMap();
+    });
   }
 
 @override

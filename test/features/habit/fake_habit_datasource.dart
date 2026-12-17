@@ -9,7 +9,14 @@ import 'package:per_habit/features/habit/domain/entities/habit.dart';
 class FakeHabitDatasource implements HabitDatasource {
   final snapshots = StreamController<List<HabitModel>>.broadcast();
   final progressWrites = <(String, String, Map<String, dynamic>)>[];
+
+  /// Quién gana una croqueta en cada guardado de [progressWrites].
+  final earnedBy = <String?>[];
+  final croquetaUses = <(String, Map<String, dynamic>?)>[];
   final fullWrites = <HabitModel>[];
+
+  /// El hábito que ve la transacción al usar una croqueta.
+  Habit? stored;
 
   /// Lo que tarda o falla el servidor en cada guardado de progreso.
   Future<void> Function() server = () async {};
@@ -27,10 +34,25 @@ class FakeHabitDatasource implements HabitDatasource {
   Future<void> updateProgress(
     String habitId,
     String roomId,
-    Map<String, dynamic> fields,
-  ) {
+    Map<String, dynamic> fields, {
+    String? earnedBy,
+  }) {
     progressWrites.add((habitId, roomId, fields));
+    this.earnedBy.add(earnedBy);
     return server();
+  }
+
+  @override
+  Future<bool> useCroqueta(
+    String habitId,
+    String roomId,
+    String uid,
+    Map<String, dynamic>? Function(HabitModel current) revive,
+  ) async {
+    final fields = revive(HabitMapper.toModel(stored!));
+    croquetaUses.add((uid, fields));
+    await server();
+    return fields != null;
   }
 
   @override
@@ -57,6 +79,8 @@ Habit testHabit({
   int failCount = 0,
   int frequencyCount = 1,
   String? periodStart,
+  int rescueDays = 0,
+  String? rescueLastDay,
 }) => Habit(
   id: id,
   name: name,
@@ -74,6 +98,8 @@ Habit testHabit({
   lastCompletedDate: DateTime(2024, 5, 6, 7),
   failCount: failCount,
   periodStart: periodStart ?? daysAgo(0),
+  rescueDays: rescueDays,
+  rescueLastDay: rescueLastDay,
   roomId: 'sala',
   createdAt: DateTime(2024, 1, 2, 3),
   frequencyCount: frequencyCount,

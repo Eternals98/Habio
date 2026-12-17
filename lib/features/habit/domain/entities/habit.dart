@@ -19,6 +19,8 @@ class Habit {
   final DateTime? lastCompletedDate; // última vez que se cumplió la meta
   final int failCount; // 0..3; con 3 la mascota está muerta
   final String? periodStart; // yyyy-MM-dd, primer día del periodo de progress
+  final int rescueDays; // 0..2, días seguidos de la misión de rescate
+  final String? rescueLastDay; // yyyy-MM-dd, se ignora si rescueDays es 0
   final String roomId;
   final DateTime createdAt;
 
@@ -44,6 +46,8 @@ class Habit {
     required this.lastCompletedDate,
     required this.failCount,
     required this.periodStart,
+    required this.rescueDays,
+    required this.rescueLastDay,
     required this.roomId,
     required this.createdAt,
     required this.frequencyCount,
@@ -67,6 +71,8 @@ class Habit {
     DateTime? lastCompletedDate,
     int? failCount,
     String? periodStart,
+    int? rescueDays,
+    String? rescueLastDay,
     String? roomId,
     DateTime? createdAt,
     int? frequencyCount,
@@ -90,6 +96,8 @@ class Habit {
       lastCompletedDate: lastCompletedDate ?? this.lastCompletedDate,
       failCount: failCount ?? this.failCount,
       periodStart: periodStart ?? this.periodStart,
+      rescueDays: rescueDays ?? this.rescueDays,
+      rescueLastDay: rescueLastDay ?? this.rescueLastDay,
       roomId: roomId ?? this.roomId,
       createdAt: createdAt ?? this.createdAt,
       frequencyCount: frequencyCount ?? this.frequencyCount,

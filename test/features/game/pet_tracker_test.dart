@@ -181,4 +181,181 @@ void main() {
     expect(w.tick(DateTime(2026, 1, 19)), PeriodChange.missed);
     expect(w.isDead, isTrue);
   });
+
+  group('croqueta especial', () {
+    for (final (streak, earned) in [
+      (6, false),
+      (7, true),
+      (8, false),
+      (14, true),
+    ]) {
+      test('la racha $streak ${earned ? '' : 'no '}gana una', () {
+        final t = PeriodTracker(
+          frequencyPeriod: 'day',
+          frequencyCount: 1,
+          streak: streak - 1,
+        )..initWith(today);
+
+        expect(t.addCompletion(today), isTrue);
+        expect(t.streak, streak);
+        expect(t.earnedCroqueta, earned);
+      });
+    }
+
+    test('solo se gana al cumplir la meta y una vez por periodo', () {
+      tracker
+        ..streak = 6
+        ..addCompletion(today);
+      expect(tracker.earnedCroqueta, isFalse);
+
+      tracker.addCompletion(today);
+      expect(tracker.earnedCroqueta, isTrue);
+      tracker.addCompletion(today);
+      expect(tracker.earnedCroqueta, isFalse);
+
+      // Subir la meta y volver a cumplirla el mismo día no da otra.
+      final edited = PeriodTracker(
+        frequencyPeriod: 'day',
+        frequencyCount: 3,
+        doneInPeriod: 2,
+        streak: 7,
+        lastCompletedDate: today,
+        periodStart: '2026-03-10',
+      )..addCompletion(today);
+      expect(edited.isGoalMet, isTrue);
+      expect(edited.earnedCroqueta, isFalse);
+    });
+
+    test('dice cuántas metas faltan', () {
+      for (final (streak, left) in [(0, 7), (6, 1), (7, 7), (10, 4)]) {
+        tracker.streak = streak;
+        expect(tracker.goalsToCroqueta, left);
+      }
+    });
+  });
+
+  group('misión de rescate', () {
+    PeriodTracker dead({
+      String period = 'day',
+      int rescueDays = 0,
+      String? rescueLastDay,
+    }) => PeriodTracker(
+      frequencyPeriod: period,
+      frequencyCount: 4,
+      doneInPeriod: 2,
+      streak: 5,
+      failCount: 3,
+      lastCompletedDate: DateTime(2026, 2, 1),
+      periodStart: '2026-02-04',
+      rescueDays: rescueDays,
+      rescueLastDay: rescueLastDay,
+    );
+
+    for (final (period, start) in [
+      ('day', '2026-03-12'),
+      ('week', '2026-03-09'),
+    ]) {
+      test('tres días seguidos reviven un hábito de tipo $period', () {
+        final t = dead(period: period);
+
+        expect(t.rescueDayOn(today), 1);
+        expect(t.markRescue(today), isTrue);
+        expect((t.rescueDays, t.rescueLastDay), (1, '2026-03-10'));
+        expect(t.rescueDayOn(DateTime(2026, 3, 11)), 2);
+        expect(t.markRescue(DateTime(2026, 3, 11, 23, 59)), isTrue);
+        expect((t.rescueDays, t.isDead), (2, true));
+        expect(t.markRescue(DateTime(2026, 3, 12)), isTrue);
+
+        expect(t.isDead, isFalse);
+        expect(t.failCount, 0);
+        expect(t.doneInPeriod, 0);
+        expect(t.streak, 0);
+        expect(t.periodStart, start);
+        expect(t.rescueDays, 0);
+        expect(t.rescueLastDay, isNull);
+        expect(t.lastCompletedDate, DateTime(2026, 2, 1));
+        expect(t.tick(DateTime(2026, 3, 12, 1)), PeriodChange.none);
+      });
+    }
+
+    test('dos marcas el mismo día cuentan una', () {
+      final t = dead()..markRescue(today);
+
+      expect(t.canMarkRescue(today), isFalse);
+      expect(t.markRescue(DateTime(2026, 3, 10, 23)), isFalse);
+      expect(t.rescueDays, 1);
+      expect(t.rescueDayOn(today), 1);
+      expect(t.isRescueActive(today), isTrue);
+    });
+
+    test('si se salta un día, la siguiente marca es el día 1', () {
+      final t = dead(rescueDays: 2, rescueLastDay: '2026-03-08');
+
+      expect(t.isRescueActive(today), isFalse);
+      expect(t.rescueDayOn(today), 1);
+      expect(t.markRescue(today), isTrue);
+      expect((t.rescueDays, t.rescueLastDay), (1, '2026-03-10'));
+      expect(t.isDead, isTrue);
+    });
+
+    test('si el reloj va hacia atrás no cambia nada', () {
+      final t = dead(rescueDays: 2, rescueLastDay: '2026-03-11');
+
+      expect(t.markRescue(today), isFalse);
+      expect(t.isRescueActive(today), isFalse);
+      expect((t.rescueDays, t.rescueLastDay), (2, '2026-03-11'));
+    });
+
+    test('sin días marcados se ignora la última fecha', () {
+      final t = dead(rescueLastDay: '2026-03-10');
+
+      expect(t.isRescueActive(today), isFalse);
+      expect(t.markRescue(today), isTrue);
+      expect(t.rescueDays, 1);
+    });
+
+    test('cruza el mes y el año', () {
+      for (final (last, now) in [
+        ('2026-02-28', DateTime(2026, 3, 1)),
+        ('2025-12-31', DateTime(2026, 1, 1)),
+      ]) {
+        final t = dead(rescueDays: 2, rescueLastDay: last);
+        expect(t.markRescue(now), isTrue);
+        expect(t.isDead, isFalse);
+      }
+    });
+
+    test('el cambio de hora no rompe la cuenta', () {
+      tzdata.initializeTimeZones();
+      final ny = tz.getLocation('America/New_York');
+
+      for (final (month, day) in [(3, 7), (10, 31)]) {
+        final t = dead()..markRescue(tz.TZDateTime(ny, 2026, month, day, 23));
+        t.markRescue(tz.TZDateTime(ny, 2026, month, day + 1));
+        expect(t.rescueDays, 2);
+        expect(
+          t.markRescue(tz.TZDateTime(ny, 2026, month, day + 1, 23, 59)),
+          isFalse,
+        );
+        t.markRescue(tz.TZDateTime(ny, 2026, month, day + 2));
+        expect(t.isDead, isFalse);
+      }
+    });
+
+    test('una mascota viva no puede marcar misión ni revivir', () {
+      tracker
+        ..failCount = 2
+        ..streak = 4
+        ..addCompletion(today);
+
+      expect(tracker.canMarkRescue(today), isFalse);
+      expect(tracker.markRescue(today), isFalse);
+      expect(tracker.revive(today), isFalse);
+      expect(
+        (tracker.failCount, tracker.streak, tracker.doneInPeriod),
+        (2, 4, 1),
+      );
+      expect((tracker.rescueDays, tracker.rescueLastDay), (0, null));
+    });
+  });
 }

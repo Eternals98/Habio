@@ -46,3 +46,12 @@ final userControllerProvider =
     authLoading: authLoading,
   );
 });
+
+/// Croquetas especiales del usuario con la sesión abierta.
+final croquetasProvider = StreamProvider.autoDispose<int>((ref) {
+  final uid = ref.watch(
+    authControllerProvider.select((auth) => auth.user?.uid),
+  );
+  if (uid == null) return Stream.value(0);
+  return ref.watch(userRepositoryProvider).watchCroquetas(uid);
+});
