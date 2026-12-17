@@ -73,8 +73,11 @@ linux/flutter/ephemeral/
 web/.dart_tool/
 
 # Otros
-pubspec.lock
 .env
 .env.*
 
 
+
+# Datos locales
+*.db
+.habio_session.json
