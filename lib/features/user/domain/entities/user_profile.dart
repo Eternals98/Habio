@@ -21,6 +21,18 @@ class UserProfile {
     required this.habipoints,
   }) : inventario = inventario ?? Inventario(userId: id);
 
+  /// Perfil de una cuenta nueva.
+  factory UserProfile.initial({required String id, required String email}) {
+    return UserProfile(
+      id: id,
+      email: email,
+      displayName: '',
+      bio: '',
+      photoUrl: '',
+      habipoints: 0,
+    );
+  }
+
   UserProfile copyWith({
     String? id,
     String? email,

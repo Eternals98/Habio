@@ -120,7 +120,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                      'Enlace de recuperación enviado al correo.'),
+                                      'Si ese correo tiene cuenta, te llegará un enlace.'),
                                 ),
                               );
                               context.pop(); // Vuelve al login

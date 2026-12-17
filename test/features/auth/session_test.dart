@@ -67,7 +67,10 @@ class _FakeAuth extends Fake implements AuthRepository {
   }) => _signIn(email);
 
   @override
-  Future<void> logout() async => emit(null);
+  Future<void> logout() async {
+    if (error != null) throw error!;
+    emit(null);
+  }
 
   @override
   Future<void> resetPassword({required String email}) async {
@@ -77,14 +80,16 @@ class _FakeAuth extends Fake implements AuthRepository {
 
 class _FakeUsers extends Fake implements UserRepository {
   final profiles = {'ana': profileOf(ana), 'beto': profileOf(beto)};
+  final created = <UserProfile>[];
 
   /// Lo que tarda el servidor en crear o leer un perfil.
   Future<void> Function() server = () async {};
 
   @override
-  Future<void> createUserProfile(UserProfile profile) async {
+  Future<UserProfile> createUserProfile(UserProfile profile) async {
+    created.add(profile);
     await server();
-    profiles[profile.id] = profile.copyWith(displayName: 'Nuevo');
+    return profiles.putIfAbsent(profile.id, () => profile);
   }
 
   @override
@@ -191,6 +196,13 @@ void main() {
   });
 
   group('perfil', () {
+    void expectInitial(UserProfile profile, String uid) {
+      expect(profile.id, uid);
+      expect(profile.email, '$uid@test.com');
+      expect(profile.habipoints, 0);
+      expect(profile.inventario.mascotas, isEmpty);
+    }
+
     test('al cambiar de cuenta no se ve el anterior', () async {
       final seen = <String?>[];
       container.listen(userControllerProvider, (_, next) {
@@ -233,10 +245,27 @@ void main() {
       slow.complete();
       await registering;
       await pumpEventQueue();
-      expect(
-        container.read(userControllerProvider).value?.displayName,
-        'Nuevo',
-      );
+      expect(container.read(userControllerProvider).value?.id, 'nueva');
+      expect(users.created, hasLength(1));
+      expectInitial(users.created.single, 'nueva');
+    });
+
+    test('una cuenta sin perfil lo recibe sin recargar', () async {
+      container.listen(userControllerProvider, (_, __) {});
+      auth.emit(const AuthUser(uid: 'vieja', email: 'vieja@test.com'));
+      await pumpEventQueue();
+
+      expectInitial(users.created.single, 'vieja');
+      expect(container.read(userControllerProvider).value?.id, 'vieja');
+    });
+
+    test('una cuenta con perfil no escribe nada', () async {
+      container.listen(userControllerProvider, (_, __) {});
+      auth.emit(ana);
+      await pumpEventQueue();
+
+      expect(container.read(userControllerProvider).value?.id, 'ana');
+      expect(users.created, isEmpty);
     });
 
     test('un perfil nuevo se puede convertir para Firestore', () {
@@ -266,6 +295,14 @@ void main() {
         expect(session().loading, isFalse);
       });
     }
+
+    test('recuperar contraseña no revela que el correo no existe', () async {
+      session();
+      auth.error = FirebaseAuthException(code: 'user-not-found');
+      await controller().resetPassword('nadie@test.com');
+      expect(session().error, isNull);
+      expect(session().loading, isFalse);
+    });
 
     test('un error desconocido no enseña texto técnico', () {
       expect(
@@ -391,6 +428,37 @@ void main() {
 
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(session().user, isNull);
+    });
+
+    testWidgets('si falla el cierre de sesión avisa y no sale', (tester) async {
+      await open(tester, '/home');
+      auth.emit(ana);
+      await tester.pumpAndSettle();
+      auth.error = StateError('TECHNICAL');
+      await tester.tap(find.byIcon(Icons.logout));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('No se pudo cerrar la sesión'),
+        findsOneWidget,
+      );
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(session().user, ana);
+    });
+
+    testWidgets('si no se puede crear el perfil lo dice sin texto técnico', (
+      tester,
+    ) async {
+      users.server = () async {
+        if (users.created.isNotEmpty) throw StateError('TECHNICAL');
+      };
+      await open(tester, '/profile');
+      auth.emit(const AuthUser(uid: 'vieja', email: 'vieja@test.com'));
+      await tester.pumpAndSettle();
+
+      expect(users.created, hasLength(1));
+      expect(find.textContaining('Hubo un problema'), findsOneWidget);
+      expect(find.textContaining('TECHNICAL'), findsNothing);
     });
 
     for (final (path, button, code, message) in [

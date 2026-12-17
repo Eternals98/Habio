@@ -103,7 +103,15 @@ class AppBarActions extends ConsumerWidget {
           icon: const Icon(Icons.logout),
           onPressed: () async {
             await ref.read(authControllerProvider.notifier).logout();
-            if (context.mounted) context.go('/login');
+            if (!context.mounted) return;
+            final error = ref.read(authControllerProvider).error;
+            if (error != null) {
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(error)));
+            } else {
+              context.go('/login');
+            }
           },
         ),
       ],

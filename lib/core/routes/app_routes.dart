@@ -123,7 +123,7 @@ class AppRouter {
                       ),
                   error:
                       (_, __) => const Scaffold(
-                        body: Center(child: Text('Error loading profile')),
+                        body: Center(child: Text('No se pudo cargar tu perfil')),
                       ),
                 );
               },

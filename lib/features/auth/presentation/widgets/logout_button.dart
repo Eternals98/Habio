@@ -18,7 +18,15 @@ class LogoutButton extends ConsumerWidget {
           ? null
           : () async {
               await ref.read(authControllerProvider.notifier).logout();
-              if (context.mounted) context.go(redirectRoute);
+              if (!context.mounted) return;
+              final error = ref.read(authControllerProvider).error;
+              if (error != null) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(error)));
+              } else {
+                context.go(redirectRoute);
+              }
             },
       child: const Text('Cerrar sesión'),
     );

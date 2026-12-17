@@ -21,17 +21,9 @@ class RegisterUseCase {
     );
 
     // Crear perfil en Firestore
-    final userProfile = UserProfile(
-      id: authUser.uid,
-      email: authUser.email,
-      displayName: '',
-      bio: '',
-      photoUrl: '',
-      onboardingCompleted: false,
-      habipoints: 0,
+    await userRepository.createUserProfile(
+      UserProfile.initial(id: authUser.uid, email: authUser.email),
     );
-
-    await userRepository.createUserProfile(userProfile);
 
     return authUser;
   }

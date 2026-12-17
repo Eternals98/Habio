@@ -36,13 +36,13 @@ final updateUserProfileUseCaseProvider = Provider<UpdateUserProfileUseCase>((ref
 /// terminar el registro.
 final userControllerProvider =
     StateNotifierProvider<UserController, UserState>((ref) {
-  final (uid, authLoading) = ref.watch(
+  final (_, authLoading) = ref.watch(
     authControllerProvider.select((auth) => (auth.user?.uid, auth.loading)),
   );
   return UserController(
     getUserProfile: ref.watch(getUserProfileUseCaseProvider),
     updateUserProfile: ref.watch(updateUserProfileUseCaseProvider),
-    uid: uid,
+    user: ref.read(authControllerProvider).user,
     authLoading: authLoading,
   );
 });

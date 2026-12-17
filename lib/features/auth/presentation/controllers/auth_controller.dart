@@ -115,7 +115,12 @@ class AuthController extends StateNotifier<AuthState> {
       await resetPasswordUseCase(email: email);
       state = state.copyWith(loading: false);
     } catch (e) {
-      state = state.copyWith(loading: false, error: authErrorMessage(e));
+      // Un correo sin cuenta se trata como enviado para no revelarlo.
+      final noAccount = e is FirebaseException && e.code == 'user-not-found';
+      state = state.copyWith(
+        loading: false,
+        error: noAccount ? null : authErrorMessage(e),
+      );
     }
   }
 
@@ -125,7 +130,10 @@ class AuthController extends StateNotifier<AuthState> {
     await repository.logout(); // Cierra sesión en Firebase
     state = const AuthState(user: null, loading: false);
   } catch (e) {
-    state = state.copyWith(loading: false, error: authErrorMessage(e));
+    state = state.copyWith(
+      loading: false,
+      error: 'No se pudo cerrar la sesión. Sigue abierta, inténtalo de nuevo.',
+    );
   }
   }
 }
