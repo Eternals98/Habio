@@ -76,7 +76,7 @@ class PetVisual {
     final dead = _row(
       row: 5,
       start: 0,
-      amount: cols,
+      amount: 10, // las demás columnas de la fila están vacías
       step: deadStep,
       loop: false,
     );
