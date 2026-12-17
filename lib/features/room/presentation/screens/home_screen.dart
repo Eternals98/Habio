@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
+import 'package:per_habit/features/missions/presentation/widgets/missions_button.dart';
 import 'package:per_habit/features/navigation/presentation/widgets/app_bar_actions.dart';
 import 'package:per_habit/features/room/domain/entities/room.dart';
 import 'package:per_habit/features/room/presentation/controllers/room_providers.dart';
@@ -70,6 +71,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           const AppBarActions(),
         ],
+        // En su propia línea: arriba no cabe otro icono en un móvil pequeño.
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(48),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: MissionsButton(),
+          ),
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _createRoom,

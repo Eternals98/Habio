@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:per_habit/core/config/providers/config_provider.dart';
+import 'package:per_habit/features/missions/presentation/controllers/missions_provider.dart';
 import 'package:per_habit/features/store/data/models/catalogo_item_model.dart';
 
 // Providers asumidos existentes según tu contexto:
@@ -178,7 +179,9 @@ class _SpinWheelDialogState extends ConsumerState<SpinWheelDialog>
       final isGuaranteedRare = ((totalSpins + 1) % 100 == 0);
 
       // --- 1) Consumir spin (diario o extra) ---
+      final missions = ref.read(missionsControllerProvider);
       await ref.read(consumeOneSpinProvider(widget.uid).future);
+      missions.record('wheel');
       ref.invalidate(availableSpinsFromMetaProvider(widget.uid));
       ref.invalidate(userWheelMetaProvider(widget.uid)); // opcional
 

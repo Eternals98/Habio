@@ -13,6 +13,8 @@ import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/presentation/controllers/habit_provider.dart';
 import 'package:per_habit/features/habit/presentation/screens/create_habit_screen.dart';
 import 'package:per_habit/features/habit/presentation/screens/edit_habit_screen.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
+import 'package:per_habit/features/missions/presentation/controllers/missions_provider.dart';
 import 'package:per_habit/features/navigation/presentation/widgets/app_bar_actions.dart';
 import 'package:per_habit/features/room/domain/entities/room.dart';
 import 'package:per_habit/features/room/presentation/controllers/room_providers.dart';
@@ -45,7 +47,9 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
     final room = await ref
         .read(roomControllerProvider.notifier)
         .getRoomById(widget.roomId);
-    if (mounted) setState(() => _room = room);
+    if (!mounted) return;
+    setState(() => _room = room);
+    _recordMission('visit');
   }
 
   void _showMessage(String text) {
@@ -57,18 +61,25 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
 
   String? get _uid => ref.read(authControllerProvider).user?.uid;
 
+  void _recordMission(String id) {
+    ref.read(missionsControllerProvider).record(id);
+  }
+
   Future<void> _saveProgress(
     Habit habit, {
-    bool earnedCroqueta = false,
+    DateTime? markedAt,
     bool diedAtOnly = false,
   }) async {
-    final earnedBy = earnedCroqueta ? _uid : null;
-    // Sin esperar al guardado: sin conexión no termina hasta recuperarla.
-    if (earnedBy != null) _showMessage('¡Ganaste una croqueta especial!');
+    final missions =
+        markedAt == null
+            ? null
+            : ref
+                .read(missionsControllerProvider)
+                .pending(missionsOfMark(habit, markedAt), markedAt);
     try {
       await ref
           .read(habitControllerProvider.notifier)
-          .updateProgress(habit, earnedBy: earnedBy, diedAtOnly: diedAtOnly);
+          .updateProgress(habit, missions: missions, diedAtOnly: diedAtOnly);
     } catch (_) {
       _showMessage('No se pudo guardar el progreso.');
     }
@@ -261,6 +272,8 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
     ref.listen(habitsByRoomProvider(widget.roomId), (_, next) {
       next.whenData((habits) => _game?.syncHabits(habits));
     });
+    // Mantiene leído lo ya anotado hoy, para no guardarlo otra vez.
+    ref.listen(missionsProvider, (_, __) {});
 
     return habitsAsync.when(
       loading:
@@ -277,6 +290,7 @@ class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen> {
           roomId: widget.roomId,
           initialHabits: habits,
           onSaveProgress: _saveProgress,
+          onMission: _recordMission,
           onDeadPetTap: _onDeadPetTap,
         );
 

@@ -185,58 +185,6 @@ void main() {
     expect(w.isDead, isTrue);
   });
 
-  group('croqueta especial', () {
-    for (final (streak, earned) in [
-      (6, false),
-      (7, true),
-      (8, false),
-      (14, true),
-    ]) {
-      test('la racha $streak ${earned ? '' : 'no '}gana una', () {
-        final t = PeriodTracker(
-          frequencyPeriod: 'day',
-          frequencyCount: 1,
-          streak: streak - 1,
-        )..initWith(today);
-
-        expect(t.addCompletion(today), isTrue);
-        expect(t.streak, streak);
-        expect(t.earnedCroqueta, earned);
-      });
-    }
-
-    test('solo se gana al cumplir la meta y una vez por periodo', () {
-      tracker
-        ..streak = 6
-        ..addCompletion(today);
-      expect(tracker.earnedCroqueta, isFalse);
-
-      tracker.addCompletion(today);
-      expect(tracker.earnedCroqueta, isTrue);
-      tracker.addCompletion(today);
-      expect(tracker.earnedCroqueta, isFalse);
-
-      // Subir la meta y volver a cumplirla el mismo día no da otra.
-      final edited = PeriodTracker(
-        frequencyPeriod: 'day',
-        frequencyCount: 3,
-        doneInPeriod: 2,
-        streak: 7,
-        lastCompletedDate: today,
-        periodStart: '2026-03-10',
-      )..addCompletion(today);
-      expect(edited.isGoalMet, isTrue);
-      expect(edited.earnedCroqueta, isFalse);
-    });
-
-    test('dice cuántas metas faltan', () {
-      for (final (streak, left) in [(0, 7), (6, 1), (7, 7), (10, 4)]) {
-        tracker.streak = streak;
-        expect(tracker.goalsToCroqueta, left);
-      }
-    });
-  });
-
   group('plazo para revivir', () {
     final died = DateTime(2026, 3, 10, 9);
 

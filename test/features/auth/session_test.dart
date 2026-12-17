@@ -15,6 +15,7 @@ import 'package:per_habit/features/auth/presentation/controllers/auth_providers.
 import 'package:per_habit/features/auth/presentation/screens/login_screen.dart';
 import 'package:per_habit/features/auth/presentation/screens/register_screen.dart';
 import 'package:per_habit/features/auth/presentation/screens/reset_password_screen.dart';
+import 'package:per_habit/features/missions/presentation/controllers/missions_provider.dart';
 import 'package:per_habit/features/room/domain/entities/room.dart';
 import 'package:per_habit/features/room/domain/repositories/room_repository.dart';
 import 'package:per_habit/features/room/presentation/controllers/room_providers.dart';
@@ -139,6 +140,7 @@ void main() {
         userStreamProvider.overrideWith(
           (ref, uid) => Stream.value(profileOf(ana)),
         ),
+        missionsProvider.overrideWithValue(const AsyncLoading()),
       ],
     );
     addTearDown(container.dispose);

@@ -3,6 +3,7 @@ import 'package:per_habit/core/config/models/status_model.dart';
 import 'package:per_habit/features/game/components/pet/pet_tracker.dart';
 import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/domain/reposotories/habit_repository.dart';
+import 'package:per_habit/features/missions/domain/mission.dart';
 
 class AddExperienceToHabitUseCase {
   final HabitRepository repository;
@@ -153,16 +154,16 @@ class UpdateHabitProgressUseCase {
 
   UpdateHabitProgressUseCase(this.repository);
 
-  /// [earnedBy]: usuario que gana una croqueta especial con este progreso.
+  /// [missions]: misiones que se hacen con este progreso.
   /// [diedAtOnly]: guarda solo la fecha de la muerte.
   Future<void> call(
     Habit habit, {
-    String? earnedBy,
+    MissionsDone? missions,
     bool diedAtOnly = false,
   }) async {
     await repository.updateProgress(
       habit,
-      earnedBy: earnedBy,
+      missions: missions,
       diedAtOnly: diedAtOnly,
     );
   }
