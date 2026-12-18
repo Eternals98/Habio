@@ -8,6 +8,7 @@ import 'package:per_habit/features/auth/domain/entities/auth_user.dart';
 import 'package:per_habit/features/auth/domain/repositories/auth_repository.dart';
 import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
 import 'package:per_habit/features/habit/presentation/controllers/habit_provider.dart';
+import 'package:per_habit/features/inventary/data/models/items_model.dart';
 import 'package:per_habit/features/inventary/presentation/screens/inventary_screen.dart';
 import 'package:per_habit/features/store/data/datasources/shop_datasource.dart';
 import 'package:per_habit/features/store/data/models/catalogo_item_model.dart';
@@ -123,13 +124,21 @@ void main() {
       expect(find.text('No tienes objetos todavía.'), findsOneWidget);
     });
 
-    testWidgets('si falla la lectura enseña el error', (tester) async {
+    testWidgets('si falla la lectura lo dice en español y deja reintentar', (
+      tester,
+    ) async {
+      var reads = 0;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             ...overrides(),
             userInventoryStreamProvider.overrideWith(
-              (ref, uid) => Stream.error('sin conexión'),
+              (ref, uid) =>
+                  ++reads == 1
+                      ? Stream.error(Exception('cloud_firestore/unavailable'))
+                      : Stream.value([
+                        ItemModel.fromMap(item('ducky', 'mascota', 1)),
+                      ]),
             ),
           ],
           child: const MaterialApp(home: InventaryScreen()),
@@ -137,7 +146,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Error: sin conexión'), findsOneWidget);
+      expect(find.text('No se pudo cargar el inventario.'), findsOneWidget);
+      expect(find.textContaining('unavailable'), findsNothing);
+
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nombre ducky'), findsOneWidget);
+    });
+
+    testWidgets('con un filtro sin objetos lo dice', (tester) async {
+      db.docs['users/ana/inventory/ducky'] = item('ducky', 'mascota', 1);
+
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final fondos = find.widgetWithText(ElevatedButton, 'Fondos');
+      await tester.ensureVisible(fondos);
+      await tester.tap(fondos);
+      await tester.pump();
+
+      expect(find.text('No tienes objetos de esta categoría.'), findsOneWidget);
     });
   });
 

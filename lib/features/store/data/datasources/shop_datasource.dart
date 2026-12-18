@@ -7,6 +7,15 @@ import 'package:per_habit/features/user/data/models/user_profile_model.dart';
 // Inventario antiguo (campo dentro del user doc), solo para migrarlo
 import 'package:per_habit/features/inventary/data/models/inventory_model.dart';
 
+/// Por qué no se pudo comprar, con el texto para el usuario.
+enum PurchaseError implements Exception {
+  noFunds('No tienes HabiPoints suficientes.'),
+  unavailable('Este producto no está disponible.');
+
+  final String message;
+  const PurchaseError(this.message);
+}
+
 abstract class ShopDatasource {
   Stream<List<ShopItemModel>> watchShopItems();
 
@@ -76,15 +85,18 @@ class ShopDatasourceImpl implements ShopDatasource {
     final userRef = firestore.collection('users').doc(userId);
     final shopRef = firestore.collection('shop').doc(shopItemId);
 
-    await firestore.runTransaction((tx) async {
+    // Los fallos esperados se devuelven y se lanzan fuera: en web, lo que se
+    // lanza dentro de la transacción llega envuelto y sin su tipo.
+    final problem = await firestore.runTransaction<PurchaseError?>((tx) async {
       // Precio y contenido se leen del servidor, no de lo que mande el móvil.
       final shopSnap = await tx.get(shopRef);
-      if (!shopSnap.exists) {
-        throw Exception('Producto no encontrado');
-      }
+      if (!shopSnap.exists) return PurchaseError.unavailable;
       final shopItem = ShopItemModel.fromMap(shopSnap.data()!);
-      if (shopItem.moneda != 'habipoints') {
-        throw Exception('Este producto aún no se puede comprar');
+      if (shopItem.moneda != 'habipoints' ||
+          shopItem.price < 0 ||
+          shopItem.content.isEmpty ||
+          shopItem.content.any((i) => i.id.isEmpty || i.cantidad <= 0)) {
+        return PurchaseError.unavailable;
       }
 
       final userSnap = await tx.get(userRef);
@@ -92,13 +104,13 @@ class ShopDatasourceImpl implements ShopDatasource {
         throw Exception('Usuario no encontrado');
       }
       final user = UserProfileModel.fromMap(userSnap.data()!, userId);
-      if (user.habipoints < shopItem.price) {
-        throw Exception('Insufficient HabiPoints');
-      }
+      if (user.habipoints < shopItem.price) return PurchaseError.noFunds;
 
       await _addToInventory(tx, userId, shopItem.content);
       tx.update(userRef, {'habipoints': user.habipoints - shopItem.price});
+      return null;
     });
+    if (problem != null) throw problem;
   }
 
   @override
@@ -119,14 +131,16 @@ class ShopDatasourceImpl implements ShopDatasource {
           ('fondo', inventario.fondos),
         ])
           for (final item in items)
-            ItemModel(
-              id: item.id,
-              nombre: item.nombre,
-              descripcion: item.descripcion,
-              icono: item.icono,
-              cantidad: item.cantidad,
-              category: category,
-            ),
+            // Sin id no se puede guardar; uno así bloquearía la migración.
+            if (item.id.isNotEmpty && item.cantidad > 0)
+              ItemModel(
+                id: item.id,
+                nombre: item.nombre,
+                descripcion: item.descripcion,
+                icono: item.icono,
+                cantidad: item.cantidad,
+                category: category,
+              ),
       ]);
       tx.update(userRef, {'inventario': FieldValue.delete()});
     });

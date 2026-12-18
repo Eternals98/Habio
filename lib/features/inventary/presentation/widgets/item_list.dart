@@ -28,7 +28,13 @@ class ItemList extends StatelessWidget {
       (byCategory[item.category] ??= []).add(item);
     }
     if (byCategory.isEmpty) {
-      return const Center(child: Text('No tienes objetos todavía.'));
+      return Center(
+        child: Text(
+          selectedCategory == null
+              ? 'No tienes objetos todavía.'
+              : 'No tienes objetos de esta categoría.',
+        ),
+      );
     }
 
     final categories = [
@@ -40,9 +46,12 @@ class ItemList extends StatelessWidget {
         for (final category in categories) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(
-              categoryLabels[category] ?? category,
-              style: Theme.of(context).textTheme.titleMedium,
+            child: Semantics(
+              header: true,
+              child: Text(
+                categoryLabels[category] ?? category,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
           ),
           for (final item

@@ -17,6 +17,15 @@ class ShopItemList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final filteredItems = _getFilteredItems();
+    if (filteredItems.isEmpty) {
+      return Center(
+        child: Text(
+          shopItems.isEmpty
+              ? 'Todavía no hay productos.'
+              : 'No hay productos en esta categoría.',
+        ),
+      );
+    }
 
     return ListView.builder(
       itemCount: filteredItems.length,

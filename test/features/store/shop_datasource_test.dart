@@ -64,7 +64,10 @@ void main() {
     db.docs['users/ana'] = {'habipoints': 59};
     final before = copy(db);
 
-    await expectLater(shop.purchaseShopItem('ana', 'pack'), throwsException);
+    await expectLater(
+      shop.purchaseShopItem('ana', 'pack'),
+      throwsA(PurchaseError.noFunds),
+    );
 
     expect(db.docs, before);
     expect(db.docs['users/ana'], {'habipoints': 59});
@@ -73,10 +76,45 @@ void main() {
   test('una entrada de dinero real no se puede comprar', () async {
     final before = copy(db);
 
-    await expectLater(shop.purchaseShopItem('ana', 'oro'), throwsException);
+    await expectLater(
+      shop.purchaseShopItem('ana', 'oro'),
+      throwsA(PurchaseError.unavailable),
+    );
 
     expect(db.docs, before);
     expect(db.docs['users/ana'], {'habipoints': 100});
+  });
+
+  test('una entrada mal hecha no se vende', () async {
+    final pack = db.docs['shop/pack']!;
+    final entries = {
+      'no existe': null,
+      'precio negativo': {...pack, 'price': -500},
+      'sin contenido': {...pack, 'content': []},
+      'cantidad 0': {
+        ...pack,
+        'content': [item('ducky', 'mascota', 0)],
+      },
+      'sin id': {
+        ...pack,
+        'content': [item('', 'mascota', 1)],
+      },
+    };
+    for (final MapEntry(:key, :value) in entries.entries) {
+      if (value == null) {
+        db.docs.remove('shop/pack');
+      } else {
+        db.docs['shop/pack'] = value;
+      }
+      final before = copy(db);
+
+      await expectLater(
+        shop.purchaseShopItem('ana', 'pack'),
+        throwsA(PurchaseError.unavailable),
+        reason: key,
+      );
+      expect(db.docs, before, reason: key);
+    }
   });
 
   test('la tienda de HabiPoints no enseña las de dinero real', () async {
@@ -112,6 +150,19 @@ void main() {
         db.docs['users/ana/inventory/manzana'],
         item('manzana', 'alimento', 5),
       );
+    });
+
+    test('se salta los objetos sin id o sin cantidad', () async {
+      final legacy = db.docs['users/ana']!['inventario'] as Json;
+      legacy['fondos'] = [item('', 'fondo', 1), item('playa', 'fondo', 0)];
+
+      await shop.migrateLegacyInventory('ana');
+
+      expect(db.docs['users/ana'], {'habipoints': 5});
+      expect(db.docs.keys.where((k) => k.contains('inventory/')).toSet(), {
+        'users/ana/inventory/manzana',
+        'users/ana/inventory/ducky',
+      });
     });
 
     test('repetirla no duplica nada', () async {

@@ -36,7 +36,21 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
       ),
       body: state.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error:
+            (_, __) => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('No se pudo cargar el inventario.'),
+                  const SizedBox(height: 8),
+                  ElevatedButton(
+                    onPressed:
+                        () => ref.invalidate(userInventoryStreamProvider(uid!)),
+                    child: const Text('Reintentar'),
+                  ),
+                ],
+              ),
+            ),
         data: (items) {
           return Column(
             children: [
@@ -83,13 +97,16 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
     final isSelected = _selectedCategory == category;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4.0),
-      child: ElevatedButton(
-        onPressed: () => setState(() => _selectedCategory = category),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: isSelected ? Theme.of(context).primaryColor : null,
-          foregroundColor: isSelected ? Colors.white : null,
+      child: Semantics(
+        selected: isSelected,
+        child: ElevatedButton(
+          onPressed: () => setState(() => _selectedCategory = category),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: isSelected ? Theme.of(context).primaryColor : null,
+            foregroundColor: isSelected ? Colors.white : null,
+          ),
+          child: Text(label),
         ),
-        child: Text(label),
       ),
     );
   }
