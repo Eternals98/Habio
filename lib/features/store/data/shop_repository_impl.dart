@@ -2,11 +2,9 @@ import 'package:per_habit/features/inventary/data/models/accesorio_model.dart';
 import 'package:per_habit/features/inventary/data/models/alimento_model.dart';
 import 'package:per_habit/features/inventary/data/models/decoracion_model.dart';
 import 'package:per_habit/features/inventary/data/models/fondo_model.dart';
-import 'package:per_habit/features/inventary/data/models/items_model.dart';
 import 'package:per_habit/features/inventary/data/models/mascota_model.dart';
 import 'package:per_habit/features/inventary/domain/entities/items.dart';
 import 'package:per_habit/features/store/data/datasources/shop_datasource.dart';
-import 'package:per_habit/features/store/data/models/shop_item_model.dart';
 import 'package:per_habit/features/store/domain/entities/repositories.dart/store_repository.dart';
 import 'package:per_habit/features/store/domain/entities/shop_item.dart';
 import 'package:per_habit/features/user/data/mappers/user_profile_mapper.dart';
@@ -35,6 +33,7 @@ class ShopRepositoryImpl implements ShopRepository {
               price: model.price,
               isOffer: model.isOffer,
               isBundle: model.isBundle,
+              moneda: model.moneda,
               content:
                   model.content.map((itemModel) {
                     if (itemModel is MascotaModel) {
@@ -89,45 +88,8 @@ class ShopRepositoryImpl implements ShopRepository {
   }
 
   @override
-  Future<void> purchaseShopItem(String userId, ShopItem shopItem) async {
-    final user = await datasource.getUser(userId);
-    if (user.habipoints < shopItem.price) {
-      throw Exception('Insufficient HabiPoints');
-    }
-
-    final shopItemModel = ShopItemModel(
-      id: shopItem.id,
-      name: shopItem.name,
-      description: shopItem.description,
-      icono: shopItem.icono,
-      price: shopItem.price,
-      isOffer: shopItem.isOffer,
-      isBundle: shopItem.isBundle,
-      content:
-          shopItem.content.map((item) {
-            return ItemModel(
-              id: item.id,
-              nombre: item.nombre,
-              descripcion: item.descripcion,
-              icono: item.icono,
-              cantidad: item.cantidad,
-              category:
-                  item is Mascota
-                      ? 'mascota'
-                      : item is Alimento
-                      ? 'alimento'
-                      : item is Accesorio
-                      ? 'accesorio'
-                      : item is Decoracion
-                      ? 'decoracion'
-                      : item is Fondo
-                      ? 'fondo'
-                      : 'unknown',
-            );
-          }).toList(),
-    );
-
-    await datasource.purchaseShopItem(userId, shopItemModel);
+  Future<void> purchaseShopItem(String userId, ShopItem shopItem) {
+    return datasource.purchaseShopItem(userId, shopItem.id);
   }
 
   @override

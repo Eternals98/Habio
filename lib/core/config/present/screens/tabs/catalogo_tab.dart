@@ -110,7 +110,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
             );
 
             // Valores visibles consideran “drafts” si existen
-            final bool enabled = _enabledDrafts[p.id] ?? existing.wheelEnabled;
+            final bool enabled = _enabledDrafts[p.id] ?? existing.enRuleta;
             final int weight = _weightDrafts[p.id] ?? existing.wheelWeight;
 
             return Card(
@@ -159,6 +159,11 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Fuentes',
+                      icon: const Icon(Icons.alt_route),
+                      onPressed: () => _showFuentesDialog(context, existing),
+                    ),
                     IconButton(
                       tooltip: 'Editar',
                       icon: const Icon(Icons.edit),
@@ -211,7 +216,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
 
           // ======= ÍTEMS NORMALES =======
           ..._lastCatalog.map((it) {
-            final bool enabled = _enabledDrafts[it.id] ?? it.wheelEnabled;
+            final bool enabled = _enabledDrafts[it.id] ?? it.enRuleta;
             final int weight = _weightDrafts[it.id] ?? it.wheelWeight;
 
             return Card(
@@ -258,6 +263,11 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Fuentes',
+                      icon: const Icon(Icons.alt_route),
+                      onPressed: () => _showFuentesDialog(context, it),
+                    ),
                     IconButton(
                       tooltip: 'Editar',
                       icon: const Icon(Icons.edit),
@@ -320,6 +330,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
       required PetTypeModel p,
       required bool wheelEnabled,
       required int wheelWeight,
+      List<String>? fuentes,
     }) async {
       final doc = FirebaseFirestore.instance
           .collection('catalogItems')
@@ -332,6 +343,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
         'category': 'mascota',
         'wheelEnabled': wheelEnabled,
         'wheelWeight': wheelWeight < 1 ? 1 : wheelWeight,
+        if (fuentes != null) 'fuentes': fuentes,
       }, SetOptions(merge: true));
     }
 
@@ -350,27 +362,30 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
               wheelWeight: 1,
             ),
       );
-      final enabled = _enabledDrafts[p.id] ?? existing.wheelEnabled;
+      final enabled = _enabledDrafts[p.id] ?? existing.enRuleta;
       final weight = _weightDrafts[p.id] ?? existing.wheelWeight;
       await _upsertPetCatalogItem(
         p: p,
         wheelEnabled: enabled,
         wheelWeight: weight,
+        fuentes: existing.fuentesConRuleta(enabled),
       );
     }
 
     // 2) Ítems normales (solo si cambió algo)
     for (final it in _lastCatalog) {
-      final enabled = _enabledDrafts[it.id] ?? it.wheelEnabled;
+      final enabled = _enabledDrafts[it.id] ?? it.enRuleta;
       final weight = _weightDrafts[it.id] ?? it.wheelWeight;
+      final fuentes = it.fuentesConRuleta(enabled);
 
-      if (enabled != it.wheelEnabled || weight != it.wheelWeight) {
+      if (enabled != it.enRuleta || weight != it.wheelWeight) {
         final doc = FirebaseFirestore.instance
             .collection('catalogItems')
             .doc(it.id);
         batch.set(doc, {
           'wheelEnabled': enabled,
           'wheelWeight': weight < 1 ? 1 : weight,
+          if (fuentes != null) 'fuentes': fuentes,
         }, SetOptions(merge: true));
       }
     }
@@ -397,7 +412,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
     final iconoCtrl = TextEditingController(text: item?.icono ?? '');
     String category = item?.category ?? _categorias.first;
 
-    bool wheelEnabled = item?.wheelEnabled ?? false;
+    bool wheelEnabled = item?.enRuleta ?? false;
     final wheelWeightCtrl = TextEditingController(
       text: (item?.wheelWeight ?? 1).toString(),
     );
@@ -491,6 +506,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
                             category: category,
                             wheelEnabled: wheelEnabled,
                             wheelWeight: weight < 1 ? 1 : weight,
+                            fuentes: item.fuentesConRuleta(wheelEnabled),
                           );
                           await svc.update(item.id, updated);
                         } else {
@@ -513,6 +529,74 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
           ),
     );
   }
+}
+
+const _fuentes = {
+  'tienda': 'Tienda',
+  'ruleta': 'Ruleta',
+  'misiones': 'Misiones',
+  'evento': 'Eventos',
+};
+
+/// Marca dónde sale el objeto. Al guardar, la ruleta pasa a mirar `fuentes`.
+Future<void> _showFuentesDialog(BuildContext context, CatalogItemModel item) {
+  final selected = {...?item.fuentes, if (item.enRuleta) 'ruleta'};
+  return showDialog(
+    context: context,
+    builder:
+        (_) => Consumer(
+          builder:
+              (context, ref, _) => StatefulBuilder(
+                builder:
+                    (context, setState) => AlertDialog(
+                      title: Text('Dónde sale ${item.nombre}'),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final MapEntry(:key, :value) in _fuentes.entries)
+                            CheckboxListTile(
+                              title: Text(value),
+                              value: selected.contains(key),
+                              onChanged:
+                                  (v) => setState(
+                                    () =>
+                                        v == true
+                                            ? selected.add(key)
+                                            : selected.remove(key),
+                                  ),
+                            ),
+                        ],
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Cancelar'),
+                        ),
+                        ElevatedButton(
+                          onPressed: () async {
+                            final fuentes = [
+                              for (final f in _fuentes.keys)
+                                if (selected.contains(f)) f,
+                            ];
+                            await ref
+                                .read(catalogItemServiceProvider)
+                                .update(
+                                  item.id,
+                                  item.copyWith(
+                                    fuentes: fuentes,
+                                    wheelEnabled: fuentes.contains('ruleta'),
+                                  ),
+                                );
+                            if (!context.mounted) return;
+                            Navigator.pop(context);
+                          },
+                          child: const Text('Guardar'),
+                        ),
+                      ],
+                    ),
+              ),
+        ),
+  );
 }
 
 /// Simple wrapper: reusa tu implementación existente (movida a widgets/pet_types_dialog.dart)

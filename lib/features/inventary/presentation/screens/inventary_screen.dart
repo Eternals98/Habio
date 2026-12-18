@@ -1,8 +1,9 @@
 // lib/features/inventary/presentation/screens/inventary_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:per_habit/core/config/providers/config_provider.dart';
 import 'package:per_habit/features/auth/presentation/controllers/auth_providers.dart';
-import 'package:per_habit/features/inventary/presentation/controllers/inventary_provider.dart';
+import 'package:per_habit/features/inventary/data/models/items_model.dart';
 import 'package:per_habit/features/inventary/presentation/widgets/item_list.dart';
 import 'package:per_habit/features/navigation/presentation/widgets/app_bar_actions.dart';
 import 'package:per_habit/features/user/presentation/controllers/user_provider.dart';
@@ -16,22 +17,16 @@ class InventaryScreen extends ConsumerStatefulWidget {
 
 class _InventaryScreenState extends ConsumerState<InventaryScreen> {
   String? _selectedCategory;
-  String? _boundUserId;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final uid = ref.read(authControllerProvider).user?.uid;
-    if (uid != null && uid != _boundUserId) {
-      _boundUserId = uid;
-      // Suscríbete al inventario del usuario
-      ref.read(inventoryControllerProvider.notifier).listenToInventory(uid);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(inventoryControllerProvider);
+    final uid = ref.watch(
+      authControllerProvider.select((auth) => auth.user?.uid),
+    );
+    final AsyncValue<List<ItemModel>> state =
+        uid == null
+            ? const AsyncLoading()
+            : ref.watch(userInventoryStreamProvider(uid));
     final croquetas = ref.watch(croquetasProvider);
 
     return Scaffold(
@@ -41,8 +36,22 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
       ),
       body: state.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
-        data: (inventario) {
+        error:
+            (_, __) => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('No se pudo cargar el inventario.'),
+                  const SizedBox(height: 8),
+                  ElevatedButton(
+                    onPressed:
+                        () => ref.invalidate(userInventoryStreamProvider(uid!)),
+                    child: const Text('Reintentar'),
+                  ),
+                ],
+              ),
+            ),
+        data: (items) {
           return Column(
             children: [
               ListTile(
@@ -59,7 +68,7 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
               _buildCategoryButtons(),
               Expanded(
                 child: ItemList(
-                  inventario: inventario,
+                  items: items,
                   selectedCategory: _selectedCategory,
                 ),
               ),
@@ -77,11 +86,8 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
       child: Row(
         children: [
           _buildCategoryButton(null, 'Todos'),
-          _buildCategoryButton('mascota', 'Mascotas'),
-          _buildCategoryButton('alimento', 'Alimentos'),
-          _buildCategoryButton('accesorio', 'Accesorios'),
-          _buildCategoryButton('decoracion', 'Decoraciones'),
-          _buildCategoryButton('fondo', 'Fondos'),
+          for (final MapEntry(:key, :value) in categoryLabels.entries)
+            _buildCategoryButton(key, value),
         ],
       ),
     );
@@ -91,13 +97,16 @@ class _InventaryScreenState extends ConsumerState<InventaryScreen> {
     final isSelected = _selectedCategory == category;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4.0),
-      child: ElevatedButton(
-        onPressed: () => setState(() => _selectedCategory = category),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: isSelected ? Theme.of(context).primaryColor : null,
-          foregroundColor: isSelected ? Colors.white : null,
+      child: Semantics(
+        selected: isSelected,
+        child: ElevatedButton(
+          onPressed: () => setState(() => _selectedCategory = category),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: isSelected ? Theme.of(context).primaryColor : null,
+            foregroundColor: isSelected ? Colors.white : null,
+          ),
+          child: Text(label),
         ),
-        child: Text(label),
       ),
     );
   }

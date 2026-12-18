@@ -15,6 +15,9 @@ class ShopItemModel {
   final bool isBundle;
   final List<ItemModel> content;
 
+  /// 'habipoints' o 'dinero'.
+  final String moneda;
+
   ShopItemModel({
     required this.id,
     required this.name,
@@ -24,6 +27,7 @@ class ShopItemModel {
     this.isOffer = false,
     this.isBundle = false,
     required this.content,
+    this.moneda = 'habipoints',
   });
 
   factory ShopItemModel.fromMap(Map<String, dynamic> map) {
@@ -55,6 +59,7 @@ class ShopItemModel {
       isOffer: map['isOffer'] ?? false,
       isBundle: map['isBundle'] ?? false,
       content: contentList,
+      moneda: map['moneda'] ?? 'habipoints',
     );
   }
 
@@ -68,6 +73,7 @@ class ShopItemModel {
       'isOffer': isOffer,
       'isBundle': isBundle,
       'content': content.map((item) => item.toMap()).toList(),
+      'moneda': moneda,
     };
   }
 
@@ -80,6 +86,7 @@ class ShopItemModel {
     bool? isOffer,
     bool? isBundle,
     List<ItemModel>? content,
+    String? moneda,
   }) {
     return ShopItemModel(
       id: id ?? this.id,
@@ -90,6 +97,7 @@ class ShopItemModel {
       isOffer: isOffer ?? this.isOffer,
       isBundle: isBundle ?? this.isBundle,
       content: content ?? this.content,
+      moneda: moneda ?? this.moneda,
     );
   }
 }

@@ -25,9 +25,6 @@ import 'package:per_habit/features/habit/domain/entities/habit.dart';
 import 'package:per_habit/features/habit/presentation/controllers/habit_provider.dart';
 import 'package:per_habit/features/habit/presentation/screens/edit_habit_screen.dart';
 import 'package:per_habit/features/inventary/data/models/items_model.dart';
-import 'package:per_habit/features/inventary/domain/entities/inventory.dart';
-import 'package:per_habit/features/inventary/domain/repositories/inventary_repository.dart';
-import 'package:per_habit/features/inventary/presentation/controllers/inventary_provider.dart';
 import 'package:per_habit/features/inventary/presentation/screens/inventary_screen.dart';
 import 'package:per_habit/features/missions/data/missions_datasource.dart';
 import 'package:per_habit/features/missions/domain/mission.dart';
@@ -61,12 +58,6 @@ class _FakeUsers extends Fake implements UserRepository {
 
   @override
   Stream<int> watchCroquetas(String uid) => croquetas[uid]!;
-}
-
-class _FakeInventory extends Fake implements InventarioRepository {
-  @override
-  Stream<Inventario> getInventoryByUser(String userId) =>
-      Stream.value(Inventario(userId: userId));
 }
 
 class _FakeRooms extends Fake implements RoomRepository {
@@ -146,7 +137,6 @@ void main() {
       roomRepositoryProvider.overrideWithValue(_FakeRooms()),
       authRepositoryProvider.overrideWithValue(auth),
       userRepositoryProvider.overrideWithValue(users),
-      inventoryRepositoryProvider.overrideWithValue(_FakeInventory()),
       userStreamProvider.overrideWith(
         (ref, uid) => Stream.value(UserProfile.initial(id: uid, email: '')),
       ),

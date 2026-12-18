@@ -10,6 +10,10 @@ class CatalogItemModel {
   final bool wheelEnabled; // participa en la ruleta
   final int wheelWeight; // peso/probabilidad relativa (>=1)
 
+  /// Dónde sale: 'tienda', 'ruleta', 'misiones', 'evento'. Null en los objetos
+  /// antiguos, que siguen usando [wheelEnabled].
+  final List<String>? fuentes;
+
   CatalogItemModel({
     required this.id,
     required this.nombre,
@@ -18,7 +22,17 @@ class CatalogItemModel {
     required this.category,
     this.wheelEnabled = false,
     this.wheelWeight = 1,
+    this.fuentes,
   });
+
+  /// Si la ruleta puede darlo (sin mirar el peso).
+  bool get enRuleta => fuentes?.contains('ruleta') ?? wheelEnabled;
+
+  /// [fuentes] con la ruleta puesta o quitada; null si el objeto no las tiene.
+  List<String>? fuentesConRuleta(bool ruleta) =>
+      fuentes == null
+          ? null
+          : [...fuentes!.where((f) => f != 'ruleta'), if (ruleta) 'ruleta'];
 
   factory CatalogItemModel.fromMap(Map<String, dynamic> map) {
     return CatalogItemModel(
@@ -29,6 +43,7 @@ class CatalogItemModel {
       category: map['category'] ?? 'unknown',
       wheelEnabled: map['wheelEnabled'] as bool? ?? false,
       wheelWeight: (map['wheelWeight'] as num?)?.toInt() ?? 1,
+      fuentes: (map['fuentes'] as List?)?.cast<String>(),
     );
   }
 
@@ -41,6 +56,7 @@ class CatalogItemModel {
       'category': category,
       'wheelEnabled': wheelEnabled,
       'wheelWeight': wheelWeight,
+      if (fuentes != null) 'fuentes': fuentes,
     };
   }
 
@@ -52,6 +68,7 @@ class CatalogItemModel {
     String? category,
     bool? wheelEnabled,
     int? wheelWeight,
+    List<String>? fuentes,
   }) {
     return CatalogItemModel(
       id: id ?? this.id,
@@ -61,6 +78,7 @@ class CatalogItemModel {
       category: category ?? this.category,
       wheelEnabled: wheelEnabled ?? this.wheelEnabled,
       wheelWeight: wheelWeight ?? this.wheelWeight,
+      fuentes: fuentes ?? this.fuentes,
     );
   }
 }

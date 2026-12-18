@@ -21,6 +21,7 @@ Future<void> showShopItemDialog(
   final priceCtrl = TextEditingController(text: (item?.price ?? 0).toString());
   bool isOffer = item?.isOffer ?? false;
   bool isBundle = item?.isBundle ?? false;
+  String moneda = item?.moneda ?? 'habipoints';
 
   final List<_ContentRow> rows =
       (item?.content ?? const <ItemModel>[]).map((im) {
@@ -71,6 +72,21 @@ Future<void> showShopItemDialog(
                         ),
                         controller: priceCtrl,
                         keyboardType: TextInputType.number,
+                      ),
+                      DropdownButtonFormField<String>(
+                        value: moneda,
+                        decoration: const InputDecoration(labelText: 'Moneda'),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'habipoints',
+                            child: Text('HabiPoints'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'dinero',
+                            child: Text('Dinero real (aún no se vende)'),
+                          ),
+                        ],
+                        onChanged: (v) => setState(() => moneda = v ?? moneda),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -226,6 +242,7 @@ Future<void> showShopItemDialog(
                         isOffer: isOffer,
                         isBundle: isBundle,
                         content: content,
+                        moneda: moneda,
                       );
 
                       if (isEdit) {
