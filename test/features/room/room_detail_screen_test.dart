@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flame/components.dart';
 import 'package:flame/flame.dart';
 import 'package:flame/game.dart';
@@ -18,6 +18,7 @@ import 'package:per_habit/features/game/components/game_components.dart';
 import 'package:per_habit/features/game/components/pet/pet_anim.dart';
 import 'package:per_habit/features/game/components/pet/pet_tracker.dart';
 import 'package:per_habit/features/game/habio_game.dart';
+import 'package:per_habit/features/game/widgets/message_cache.dart';
 import 'package:per_habit/features/game/widgets/speech_bubble_component.dart';
 import 'package:per_habit/features/habit/data/mappers/habit_mapper.dart';
 import 'package:per_habit/features/habit/data/models/habit_model.dart';
@@ -77,6 +78,51 @@ class _FakeRooms extends Fake implements RoomRepository {
       order: 0,
     );
   }
+}
+
+/// Las frases de la personalidad llegan cuando se completa [arrive].
+class _SlowPersonalities extends Fake implements FirebaseFirestore {
+  _SlowPersonalities(this.data);
+  final Map<String, dynamic> data;
+  final arrive = Completer<void>();
+
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) =>
+      _SlowCollection(this);
+}
+
+// ignore: subtype_of_sealed_class
+class _SlowCollection extends Fake
+    implements CollectionReference<Map<String, dynamic>> {
+  _SlowCollection(this.db);
+  final _SlowPersonalities db;
+
+  @override
+  DocumentReference<Map<String, dynamic>> doc([String? path]) => _SlowDoc(db);
+}
+
+// ignore: subtype_of_sealed_class
+class _SlowDoc extends Fake implements DocumentReference<Map<String, dynamic>> {
+  _SlowDoc(this.db);
+  final _SlowPersonalities db;
+
+  @override
+  Future<DocumentSnapshot<Map<String, dynamic>>> get([
+    GetOptions? options,
+  ]) async {
+    await db.arrive.future;
+    return _SlowSnapshot(db.data);
+  }
+}
+
+// ignore: subtype_of_sealed_class
+class _SlowSnapshot extends Fake
+    implements DocumentSnapshot<Map<String, dynamic>> {
+  _SlowSnapshot(this._data);
+  final Map<String, dynamic> _data;
+
+  @override
+  Map<String, dynamic>? data() => _data;
 }
 
 void main() {
@@ -415,6 +461,52 @@ void main() {
     final done = db.docs[missionsDoc()]?['done'] as List? ?? [];
     return [...done.cast<String>().skip(done.length - db.batches.length)];
   }
+
+  testWidgets('la primera vez saluda con las frases de su personalidad', (
+    tester,
+  ) async {
+    final original = PersonalityMessagesCache.firestore;
+    addTearDown(() => PersonalityMessagesCache.firestore = original);
+    final slow = _SlowPersonalities({
+      'messages': {
+        'onEnter': ['frase propia'],
+        'onLoad': ['frase propia'],
+      },
+    });
+    PersonalityMessagesCache.firestore = () => slow;
+
+    await openRoom(tester, [testHabit().copyWith(personalityId: 'lenta')]);
+    final pet = pets(tester).single;
+    expect(pet.children.whereType<SpeechBubbleComponent>(), isEmpty);
+
+    slow.arrive.complete();
+    await settle(tester);
+    expect(
+      pet.children.whereType<SpeechBubbleComponent>().single.text,
+      'frase propia',
+    );
+  });
+
+  testWidgets('si las frases no llegan, saluda con una genérica', (
+    tester,
+  ) async {
+    final original = PersonalityMessagesCache.firestore;
+    addTearDown(() => PersonalityMessagesCache.firestore = original);
+    PersonalityMessagesCache.firestore = () => _SlowPersonalities({});
+
+    await openRoom(tester, [testHabit().copyWith(personalityId: 'sinred')]);
+    expect(
+      pets(tester).single.children.whereType<SpeechBubbleComponent>(),
+      isEmpty,
+    );
+    for (var i = 0; i < 3; i++) {
+      await settle(tester);
+    }
+    expect(
+      pets(tester).single.children.whereType<SpeechBubbleComponent>(),
+      hasLength(1),
+    );
+  });
 
   testWidgets('marcar manda las misiones con el progreso', (tester) async {
     datasource.server = () => Completer<void>().future; // sin conexión

@@ -67,7 +67,6 @@ class HabitPetComponent extends PositionComponent
   double? _timer;
 
   // ---------- Mensajes ----------
-  Map<String, List<String>> _messages = {};
   bool _saidOnEnter = false;
   bool _saidOnLoad = false;
   SpeechBubbleComponent? _activeBubble;
@@ -96,7 +95,9 @@ class HabitPetComponent extends PositionComponent
 
   void _say(String kind) {
     if (_period.isDead) return;
-    final list = _messages[kind] ?? const <String>[];
+    final list =
+        PersonalityMessagesCache.getSync(_personalityIdSafe)?[kind] ??
+        const <String>[];
     final text =
         (list.isNotEmpty)
             ? list[_rand.nextInt(list.length)]
@@ -271,48 +272,42 @@ class HabitPetComponent extends PositionComponent
 
   @override
   Future<void> onLoad() async {
-    // *** NO Firestore aquí ***
-
-    // 1) Cargamos mensajes desde caché
-    _messages =
-        PersonalityMessagesCache.getSync(_personalityIdSafe) ??
-        const {'onEnter': [], 'onLoad': [], 'onComplete': [], 'onMissed': []};
-    if (_messages['onEnter']!.isEmpty &&
-        _messages['onLoad']!.isEmpty &&
-        _messages['onComplete']!.isEmpty &&
-        _messages['onMissed']!.isEmpty) {
-      // Calienta en background
-      // ignore: unawaited_futures
-      PersonalityMessagesCache.warmAsync(_personalityIdSafe);
-    }
-
-    // 2) Sprite
+    // 1) Sprite
     _visual = await _createVisual();
     add(_visual);
 
     _applyStatusFromFail();
     if (_period.isDead) _visual.animationTicker?.setToLast();
 
-    // 3) Comportamiento inicial
+    // 2) Comportamiento inicial
     if (_rand.nextBool()) {
       _enterRest();
     } else {
       _enterMove();
     }
 
-    // 4) Mensajes
+    // 3) Mensajes (no bloquea la carga)
+    // ignore: unawaited_futures
+    _greet();
+
+    return super.onLoad();
+  }
+
+  /// Saluda cuando llegan las frases de su personalidad; si tardan, usa las
+  /// genéricas.
+  Future<void> _greet() async {
+    await PersonalityMessagesCache.warmAsync(
+      _personalityIdSafe,
+    ).timeout(const Duration(seconds: 3), onTimeout: () {});
     if (!_saidOnEnter) {
       _saidOnEnter = true;
       _say('onEnter');
     }
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (!_saidOnLoad) {
-        _saidOnLoad = true;
-        _say('onLoad');
-      }
-    });
-
-    return super.onLoad();
+    await Future.delayed(const Duration(milliseconds: 350));
+    if (!_saidOnLoad) {
+      _saidOnLoad = true;
+      _say('onLoad');
+    }
   }
 
   Future<SpriteAnimationGroupComponent<PetAnim>> _createVisual() async {
