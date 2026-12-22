@@ -1,8 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 class PersonalityMessagesCache {
   PersonalityMessagesCache._();
   static final Map<String, Map<String, List<String>>> _cache = {};
+
+  @visibleForTesting
+  static FirebaseFirestore Function() firestore =
+      () => FirebaseFirestore.instance;
 
   static Map<String, List<String>> _parseMsgs(Map<String, dynamic>? data) {
     final msgs = (data?['messages'] as Map?) ?? {};
@@ -22,7 +27,7 @@ class PersonalityMessagesCache {
   /// Precarga en lotes de hasta 10 ids (límite de whereIn).
   static Future<void> preload(Set<String> ids) async {
     if (ids.isEmpty) return;
-    final db = FirebaseFirestore.instance.collection('personalities');
+    final db = firestore().collection('personalities');
 
     final missing = ids.where((id) => !_cache.containsKey(id)).toList();
     if (missing.isEmpty) return;
@@ -56,7 +61,7 @@ class PersonalityMessagesCache {
     if (_cache.containsKey(id)) return;
     try {
       final snap =
-          await FirebaseFirestore.instance
+          await firestore()
               .collection('personalities')
               .doc(id)
               .get();
